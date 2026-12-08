@@ -102,7 +102,7 @@ export function HomePage() {
                 </button>
                 <span className="text-[#334155]" aria-hidden="true">·</span>
                 <span className="text-xs text-[#94A3B8]">
-                  Market: <strong className="text-white font-medium">{selectedMarket.name}</strong> · Prices shown in NGN (₦)
+                  Market: <strong className="text-white font-medium">{selectedMarket.name}</strong> · Prices shown in {selectedMarket.currency}
                 </span>
               </div>
             </div>
@@ -186,8 +186,8 @@ export function HomePage() {
 
           <div className="flex items-center gap-4">
             <span className="text-xs text-[#94A3B8]">
-              Prices shown in NGN (₦)
-              {selectedMarket.currency !== 'NGN' && (
+              Prices shown in {selectedMarket.currency}
+              {false && (
                 <>
                   {' · '}
                   <button
@@ -234,7 +234,7 @@ export function HomePage() {
             <div>
               <h3 className="text-sm font-semibold text-white">Six African Markets</h3>
               <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed">
-                Serving Nigeria, Ghana, South Africa, Kenya, Tanzania, and Benin Republic with base pricing in NGN.
+                Serving Nigeria, Ghana, South Africa, Kenya, Tanzania, and Benin Republic with country-dependent local-currency display and USD reference pricing.
               </p>
             </div>
           </div>

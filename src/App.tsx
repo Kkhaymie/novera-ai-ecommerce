@@ -21,6 +21,7 @@ import {
   OrdersPage,
 } from './pages/CommercePages';
 import { InfoPolicyPage } from './pages/InfoPolicyPages';
+import { CheckoutPage } from './pages/CheckoutPage';
 
 function RouterView() {
   const { currentPath } = useCommerce();
@@ -41,6 +42,7 @@ function RouterView() {
   if (currentPath === '/ai-assistant') {
     return <AIAssistantPage />;
   }
+  if (currentPath === '/checkout') { return <CheckoutPage />; }
   if (currentPath === '/cart') {
     return <CartPage />;
   }

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { NOVERA_CATALOGUE_PRODUCTS, NOVERA_MARKETS } from '../data/catalogue';
+import { convertUsd, getUsdRates, formatMoney } from '../services/currency';
 import {
   CartItem,
   ChatMessage,
@@ -42,6 +43,10 @@ interface CommerceContextValue {
   clearCart: () => void;
   cartCount: number;
   cartSubtotalsByCurrency: Record<string, number>;
+  exchangeRates: Record<string, number>;
+  ratesUpdatedAt: string | null;
+  ratesError: string | null;
+  formatProductPrice: (usdAmount: number) => string;
 
   // Wishlist
   wishlistIds: string[];
@@ -98,7 +103,7 @@ const INITIAL_WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome-msg',
   role: 'assistant',
   content:
-    'Hello! I am Novera AI, your personal shopping assistant. Ask me to find products across our 178-item catalogue, check prices or specifications, convert NGN prices into GHS, ZAR, KES, TZS, or XOF, or answer questions about delivery and returns.',
+    'Hello! I am Novera AI, your personal shopping assistant. Ask me to find products across our 178-item catalogue, check prices or specifications, see prices in the selected market currency, or answer questions about delivery and returns.',
   timestamp: new Date().toISOString(),
 };
 
@@ -162,6 +167,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedCountryCode = useCallback(
     (code: CountryCode) => {
+      if (!NOVERA_MARKETS.some((m) => m.code === code)) return;
       setSelectedCountryCodeState(code);
       try {
         localStorage.setItem(STORAGE_KEYS.COUNTRY, code);
@@ -172,12 +178,18 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       if (market) {
         pushToast(
           `Market set to ${market.name} (${market.currency})`,
-          'Catalogue base prices are in NGN (₦). Ask Novera AI for currency conversion.'
+          'USD is the catalogue reference currency; prices follow your selected market.'
         );
       }
     },
     [pushToast]
   );
+
+  const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({ USD: 1 });
+  const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
+  const [ratesError, setRatesError] = useState<string | null>(null);
+  useEffect(() => { let active = true; getUsdRates().then(snapshot => { if(active){setExchangeRates(snapshot.rates);setRatesUpdatedAt(snapshot.updatedAt);setRatesError(null);} }).catch(error => { if(active)setRatesError(error instanceof Error ? error.message : 'Rates unavailable'); }); return () => { active = false; }; }, []);
+  const formatProductPrice = useCallback((usdAmount:number) => { try { return formatMoney(convertUsd(usdAmount, selectedMarket.currency, exchangeRates), selectedMarket.currency); } catch { return formatMoney(usdAmount, 'USD') + ' · rate unavailable'; } }, [selectedMarket.currency, exchangeRates]);
 
   // 4. Complete 178-Product Catalogue
   const [products] = useState<NoveraProduct[]>(NOVERA_CATALOGUE_PRODUCTS);
@@ -254,16 +266,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
     [cart]
   );
 
-  const cartSubtotalsByCurrency = useMemo(() => {
-    const totals: Record<string, number> = {};
-    for (const item of cart) {
-      const curr = item.product.currency || 'NGN';
-      totals[curr] = (totals[curr] || 0) + item.product.price * item.quantity;
-    }
-    return totals;
-  }, [cart]);
-
-  // 6. Wishlist
+  const cartSubtotalsByCurrency = useMemo(() => ({ USD: cart.reduce((sum,item)=>sum + item.product.price * item.quantity,0) }), [cart]);  // 6. Wishlist
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.WISHLIST);
@@ -498,6 +501,10 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       clearCart,
       cartCount,
       cartSubtotalsByCurrency,
+      exchangeRates,
+      ratesUpdatedAt,
+      ratesError,
+      formatProductPrice,
       wishlistIds,
       toggleWishlist,
       isInWishlist,

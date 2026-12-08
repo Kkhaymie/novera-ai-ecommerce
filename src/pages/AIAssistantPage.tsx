@@ -65,7 +65,7 @@ export function AIAssistantPage() {
                   Multi-Country Currency Conversion ({selectedMarket.currency})
                 </h3>
                 <p className="text-xs text-[#94A3B8] mt-0.5">
-                  Converts product prices across NGN, GHS, ZAR, KES, TZS, and XOF on demand.
+                  Explains product prices in the customer’s selected market currency using the current USD-based exchange-rate feed.
                 </p>
               </div>
             </div>

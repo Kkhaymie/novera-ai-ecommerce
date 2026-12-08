@@ -1,7 +1,6 @@
 import React from 'react';
 import { X, Trash2, ShoppingBag, ArrowRight, Sparkles, Info } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext';
-import { formatCurrencyAmount } from '../data/catalogue';
 import { ResilientImage } from './ResilientImage';
 
 export function CartDrawer() {
@@ -16,6 +15,7 @@ export function CartDrawer() {
     navigate,
     selectedMarket,
     openAIWithPrompt,
+    formatProductPrice,
   } = useCommerce();
 
   if (!isCartDrawerOpen) return null;
@@ -129,7 +129,7 @@ export function CartDrawer() {
                           {product.name}
                         </h4>
                         <div className="text-xs font-mono-tabular text-[#C8F75A] mt-0.5">
-                          {formatCurrencyAmount(product.price * quantity, product.currency)}
+                          {formatProductPrice(product.price * quantity)}
                         </div>
                       </div>
 
@@ -178,32 +178,15 @@ export function CartDrawer() {
             <div className="space-y-1.5">
               {currencyEntries.map(([currency, subtotal]) => (
                 <div key={currency} className="flex items-center justify-between text-sm">
-                  <span className="text-[#94A3B8]">Subtotal ({currency})</span>
+                  <span className="text-[#94A3B8]">Subtotal ({selectedMarket.currency})</span>
                   <span className="text-base font-bold font-mono-tabular text-white">
-                    {formatCurrencyAmount(subtotal, currency)}
+                    {formatProductPrice(subtotal)}
                   </span>
                 </div>
               ))}
             </div>
 
-            {selectedMarket.currency !== 'NGN' && (
-              <button
-                type="button"
-                onClick={() => {
-                  const summary = currencyEntries
-                    .map(([curr, amt]) => `${formatCurrencyAmount(amt, curr)} (${curr})`)
-                    .join(', ');
-                  setIsCartDrawerOpen(false);
-                  openAIWithPrompt(
-                    `Please convert my cart subtotal of ${summary} into ${selectedMarket.name} (${selectedMarket.currency}).`
-                  );
-                }}
-                className="w-full py-2 px-3 rounded-lg bg-[#101828] border border-[#1E293B] hover:border-[#087F5B] text-xs text-[#C8F75A] flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Convert subtotal to {selectedMarket.currency} with Novera AI</span>
-              </button>
-            )}
+            <p className="text-[11px] text-[#94A3B8]">Prices converted to {selectedMarket.currency} using Novera’s latest available USD exchange-rate snapshot.</p>
 
             <div className="flex items-start gap-2 p-2.5 rounded-lg bg-[#101828] border border-[#1E293B] text-[11px] text-[#94A3B8]">
               <Info className="w-4 h-4 text-[#FFB547] shrink-0 mt-0.5" />
@@ -227,11 +210,11 @@ export function CartDrawer() {
                 type="button"
                 onClick={() => {
                   setIsCartDrawerOpen(false);
-                  navigate('/cart');
+                  navigate('/checkout');
                 }}
                 className="py-2.5 px-4 rounded-lg bg-[#087F5B] hover:bg-[#099268] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
-                <span>Demo Checkout</span>
+                <span>Proceed to Checkout</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

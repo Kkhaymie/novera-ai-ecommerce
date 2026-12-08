@@ -160,7 +160,7 @@ export function Footer() {
                 }
                 className="w-full flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-white lg:cursor-default"
               >
-                <span>Markets Served (Prices in NGN)</span>
+                <span>Markets Served · Local currency display</span>
                 <span className="lg:hidden text-[#94A3B8]">
                   {mobileSection === 'markets' ? (
                     <ChevronUp className="w-4 h-4" />
@@ -175,7 +175,7 @@ export function Footer() {
                   mobileSection === 'markets' ? 'grid' : 'hidden'
                 } lg:grid grid-cols-3 gap-1.5 pt-1 lg:pt-0`}
               >
-                {NOVERA_MARKETS.map((market) => {
+                {NOVERA_MARKETS.filter(market => ['NG','GH','ZA','KE','TZ','BJ'].includes(market.code)).map((market) => {
                   const isSelected = market.code === selectedMarket.code;
                   return (
                     <button
@@ -201,10 +201,10 @@ export function Footer() {
           <div className="flex items-center gap-2">
             <Globe className="w-3.5 h-3.5 text-[#087F5B]" />
             <span>
-              © {new Date().getFullYear()} Novera Ltd. Base catalogue currency: Nigerian Naira (NGN).
+              © {new Date().getFullYear()} Novera Ltd. USD is the underlying catalogue reference currency.
             </span>
           </div>
-          <span>Selected market: {selectedMarket.name} ({selectedMarket.currency}) · Prices shown in NGN.</span>
+          <span>Selected market: {selectedMarket.name} ({selectedMarket.currency}) · Prices shown in the selected market currency.</span>
         </div>
       </div>
     </footer>

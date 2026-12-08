@@ -105,7 +105,7 @@ export function InfoPolicyPage({ variant }: InfoPolicyPageProps) {
             <strong className="text-white">Novera Ltd</strong> is a Nigerian online retail company providing consumer electronics, home appliances, smartphones, laptops, accessories, audio products, wearables, fashion, groceries, and lifestyle products across six African markets.
           </p>
           <p className="text-xs text-[#94A3B8] leading-relaxed">
-            Catalogue prices are listed in Nigerian Naira (NGN). When you request currency conversions into GHS, ZAR, KES, TZS, or XOF, Novera AI uses its connected currency conversion tool to provide estimates.
+            USD is the catalogue reference currency. Product prices are displayed in the currency associated with the shopping country selected by the customer. Converted prices are indicative until confirmed by the payment provider at checkout.
           </p>
         </div>
 

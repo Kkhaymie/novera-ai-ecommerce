@@ -1,59 +1,11 @@
 import { CatalogueCategory, CountryMarket, NoveraProduct } from '../types/commerce';
+import { GLOBAL_MARKETS } from './globalMarkets';
 import {
   EXACT_SINGLE_PRODUCT_PHOTOS,
   buildProductAssetManifest,
 } from './productVisuals';
 
-export const NOVERA_MARKETS: CountryMarket[] = [
-  {
-    code: 'NG',
-    name: 'Nigeria',
-    currency: 'NGN',
-    symbol: '₦',
-    regionLabel: 'West Africa HQ',
-    hubCity: 'Lagos / Abuja',
-  },
-  {
-    code: 'GH',
-    name: 'Ghana',
-    currency: 'GHS',
-    symbol: 'GH₵',
-    regionLabel: 'West Africa',
-    hubCity: 'Accra',
-  },
-  {
-    code: 'ZA',
-    name: 'South Africa',
-    currency: 'ZAR',
-    symbol: 'R',
-    regionLabel: 'Southern Africa',
-    hubCity: 'Johannesburg / Cape Town',
-  },
-  {
-    code: 'KE',
-    name: 'Kenya',
-    currency: 'KES',
-    symbol: 'KSh',
-    regionLabel: 'East Africa',
-    hubCity: 'Nairobi',
-  },
-  {
-    code: 'TZ',
-    name: 'Tanzania',
-    currency: 'TZS',
-    symbol: 'TSh',
-    regionLabel: 'East Africa',
-    hubCity: 'Dar es Salaam',
-  },
-  {
-    code: 'BJ',
-    name: 'Benin Republic',
-    currency: 'XOF',
-    symbol: 'CFA',
-    regionLabel: 'West Africa',
-    hubCity: 'Cotonou',
-  },
-];
+export const NOVERA_MARKETS: CountryMarket[] = GLOBAL_MARKETS;
 
 export const HERO_IMAGE_PATH = '/src/assets/images/hero_flagship_commerce_1791498554928.jpg';
 
@@ -471,9 +423,11 @@ function parseCatalogueTSV(tsv: string): NoveraProduct[] {
       product_name,
       category,
       brand,
-      price: numericPrice,
+      price: numericPrice / 1367.460956,
+      price_usd: numericPrice / 1367.460956,
+      measurement_status: 'seller_required',
       price_ngn,
-      currency: 'NGN',
+      currency: 'USD',
       stock_quantity,
       availability,
       colour,
@@ -503,11 +457,4 @@ export const NOVERA_AI_SUGGESTED_PROMPTS = [
   'I want to speak to customer support.',
 ];
 
-export function formatCurrencyAmount(amount: number, currency: string = 'NGN'): string {
-  const market = NOVERA_MARKETS.find((m) => m.currency === currency);
-  const symbol = market ? market.symbol : `${currency} `;
-  return `${symbol}${amount.toLocaleString('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })}`;
-}
+export function formatCurrencyAmount(amount: number, currency: string = 'USD'): string { try { return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: currency === 'JPY' || currency === 'KRW' ? 0 : 2 }).format(amount); } catch { return currency + ' ' + amount.toFixed(2); } }

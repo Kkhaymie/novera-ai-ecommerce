@@ -38,7 +38,7 @@ export function Footer() {
               NOVERA
             </a>
             <p className="text-xs text-[#94A3B8] leading-relaxed max-w-sm">
-              Novera Ltd is a Nigerian online retail platform serving customers across Nigeria, Ghana, South Africa, Kenya, Tanzania, and Benin Republic.
+              Novera Ltd is building a global shopping experience with country-based local-currency pricing and destination-aware delivery information.
             </p>
             <button
               type="button"
@@ -173,25 +173,20 @@ export function Footer() {
               <div
                 className={`${
                   mobileSection === 'markets' ? 'grid' : 'hidden'
-                } lg:grid grid-cols-3 gap-1.5 pt-1 lg:pt-0`}
+                } lg:grid grid-cols-1 gap-1.5 pt-1 lg:pt-0 max-h-56 overflow-y-auto`}
               >
-                {NOVERA_MARKETS.filter(market => ['NG','GH','ZA','KE','TZ','BJ'].includes(market.code)).map((market) => {
-                  const isSelected = market.code === selectedMarket.code;
-                  return (
-                    <button
-                      key={market.code}
-                      type="button"
-                      onClick={() => setSelectedCountryCode(market.code)}
-                      className={`px-2.5 py-1.5 rounded text-[11px] border text-left transition-colors truncate ${
-                        isSelected
-                          ? 'bg-[#087F5B]/25 border-[#087F5B] text-white font-semibold'
-                          : 'bg-[#0B0F17] border-[#1E293B] text-[#94A3B8] hover:text-white'
-                      }`}
-                    >
+                <select
+                  aria-label="Select shopping country and local currency"
+                  value={selectedMarket.code}
+                  onChange={(event) => setSelectedCountryCode(event.target.value)}
+                  className="w-full rounded-lg border border-[#334155] bg-[#0B0F17] px-3 py-2.5 text-xs text-white focus:border-[#087F5B] focus:outline-none"
+                >
+                  {NOVERA_MARKETS.map((market) => (
+                    <option key={market.code} value={market.code}>
                       {market.name} ({market.currency})
-                    </button>
-                  );
-                })}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -204,7 +199,7 @@ export function Footer() {
               © {new Date().getFullYear()} Novera Ltd. USD is the underlying catalogue reference currency.
             </span>
           </div>
-          <span>Selected market: {selectedMarket.name} ({selectedMarket.currency}) · Prices shown in the selected market currency.</span>
+          <span>Selected country: {selectedMarket.name} ({selectedMarket.currency}) · Local prices follow your selection; delivery is destination-dependent.</span>
         </div>
       </div>
     </footer>

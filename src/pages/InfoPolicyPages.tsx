@@ -102,7 +102,7 @@ export function InfoPolicyPage({ variant }: InfoPolicyPageProps) {
             <span>Company Information</span>
           </div>
           <p className="text-sm text-[#CBD5E1] leading-relaxed">
-            <strong className="text-white">Novera Ltd</strong> is a Nigerian online retail company providing consumer electronics, home appliances, smartphones, laptops, accessories, audio products, wearables, fashion, groceries, and lifestyle products across six African markets.
+            <strong className="text-white">Novera Ltd</strong> is a Nigerian online retail company building a global shopping experience for consumer electronics, home appliances, smartphones, laptops, accessories, audio products, wearables, fashion, groceries, and lifestyle products. Country-based currency display is available in the demo; delivery availability depends on destination and fulfilment arrangements.
           </p>
           <p className="text-xs text-[#94A3B8] leading-relaxed">
             USD is the catalogue reference currency. Product prices are displayed in the currency associated with the shopping country selected by the customer. Converted prices are indicative until confirmed by the payment provider at checkout.

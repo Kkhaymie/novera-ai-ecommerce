@@ -243,9 +243,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                     <dt className="text-[#94A3B8]">Category</dt>
                     <dd className="text-white">{product.category}</dd>
                   </div>
-                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Item weight</dt><dd className="text-white">{product.item_weight_kg ? product.item_weight_kg + " kg" : "Awaiting verified measurement"}</dd></div>
-                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Item dimensions (L × W × H)</dt><dd className="text-white">{product.item_length_cm && product.item_width_cm && product.item_height_cm ? product.item_length_cm + " × " + product.item_width_cm + " ? " + product.item_height_cm + " cm" : "Awaiting verified measurement"}</dd></div>
-                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Packed weight / dimensions</dt><dd className="text-amber-300">{product.packed_weight_kg && product.packed_length_cm && product.packed_width_cm && product.packed_height_cm ? "Verified" : "Seller verification required"}</dd></div>
+                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Item weight</dt><dd className="text-white">{product.item_weight_kg ? product.item_weight_kg + " kg" : "Not yet supplied by seller"}</dd></div>
+                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Item dimensions (L × W × H)</dt><dd className="text-white">{product.item_length_cm && product.item_width_cm && product.item_height_cm ? product.item_length_cm + " × " + product.item_width_cm + " × " + product.item_height_cm + " cm" : "Not yet supplied by seller"}</dd></div>
+                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Packed weight / dimensions</dt><dd className="text-amber-300">{product.packed_weight_kg && product.packed_length_cm && product.packed_width_cm && product.packed_height_cm ? "Verified" : "Packed measurements pending seller confirmation"}</dd></div>
                   <div className="flex justify-between py-1">
                     <dt className="text-[#94A3B8]">Colour</dt>
                     <dd className="text-white">{product.colour}</dd>

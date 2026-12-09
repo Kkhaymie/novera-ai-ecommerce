@@ -9,7 +9,14 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product }: ProductCardProps) {
-  const { navigate, formatProductPrice, selectedMarket } = useCommerce();
+  const { navigate, formatProductPrice, selectedMarket, ratesUpdatedAt, exchangeRates } = useCommerce();
+  const localRateReady = selectedMarket.currency === 'USD' || (
+    !!ratesUpdatedAt &&
+    Number.isFinite(Date.parse(ratesUpdatedAt)) &&
+    Date.now() - Date.parse(ratesUpdatedAt) < 48 * 60 * 60 * 1000 &&
+    Number.isFinite(exchangeRates[selectedMarket.currency]) &&
+    exchangeRates[selectedMarket.currency] > 0
+  );
 
   const handleViewDetails = () => {
     navigate(`/product/${product.id}`);
@@ -37,7 +44,7 @@ export function ProductCard({ product }: ProductCardProps) {
         <AvailabilityBadge availability={product.availability} variant="card" />
       </div>
 
-      {/* Clean, Minimal Card Body: Brand, Product Name, Price in {selectedMarket.currency}, One Clear Action */}
+      {/* Clean, Minimal Card Body: Brand, Product Name, {localRateReady ? `Price in ${selectedMarket.currency}` : `USD reference price · ${selectedMarket.currency} rate pending`}, One Clear Action */}
       <div className="flex flex-col flex-1 p-5 justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs font-medium text-[#94A3B8] truncate">

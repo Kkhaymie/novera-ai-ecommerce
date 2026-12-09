@@ -42,6 +42,7 @@ interface ServerlessResponse {
   status: (code: number) => {
     json: (payload: Record<string, unknown>) => void;
   };
+  setHeader?: (name: string, value: string) => void;
 }
 
 // ------------------------------------------------------------
@@ -146,6 +147,10 @@ export default async function handler(
   req: ServerlessRequest,
   res: ServerlessResponse
 ): Promise<void> {
+  // Chat responses can contain customer-specific conversation content.
+  // Never allow intermediaries to cache them.
+  res.setHeader?.('Cache-Control', 'no-store, max-age=0');
+  res.setHeader?.('Pragma', 'no-cache');
 
   // ----------------------------------------------------------
   // 1. ALLOW POST REQUESTS ONLY
@@ -250,6 +255,7 @@ export default async function handler(
   // ----------------------------------------------------------
 
   if (!webhookUrl) {
+    console.error('[Novera AI] Webhook is not configured for this deployment.');
     res.status(503).json({
       ok: false,
       error:
@@ -372,6 +378,7 @@ export default async function handler(
     const finalReply = reply.trim();
 
     if (!finalReply) {
+      console.error('[Novera AI] Upstream response did not contain a supported reply field.');
       res.status(502).json({
         ok: false,
         error:

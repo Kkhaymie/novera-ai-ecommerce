@@ -61,7 +61,7 @@ export function ProductCard({ product }: ProductCardProps) {
               {formatProductPrice(product.price)}
             </span>
             <span className="text-[10px] text-[#64748B] font-medium">
-              Price in {selectedMarket.currency}
+              {localRateReady ? `Price in ${selectedMarket.currency}` : `USD reference price · ${selectedMarket.currency} rate pending`}
             </span>
           </div>
 

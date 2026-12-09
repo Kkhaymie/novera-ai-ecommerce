@@ -290,6 +290,10 @@ create policy "org members can view their organizations"
 on public.business_organizations for select to authenticated
 using (private.novera_is_org_member(id) or owner_user_id = auth.uid());
 
+create policy "platform admins can view all organizations"
+on public.business_organizations for select to authenticated
+using (private.novera_is_platform_admin());
+
 create policy "authenticated users can create buyer or supplier organizations"
 on public.business_organizations for insert to authenticated
 with check (owner_user_id = auth.uid() and status = 'pending');
@@ -324,7 +328,7 @@ with check (private.novera_has_org_role(organization_id, array['owner','admin'])
 
 create policy "members can view verification cases"
 on public.merchant_verification_cases for select to authenticated
-using (private.novera_is_org_member(organization_id));
+using (private.novera_is_org_member(organization_id) or private.novera_is_platform_admin());
 
 create policy "owners and admins can create verification cases"
 on public.merchant_verification_cases for insert to authenticated
@@ -338,12 +342,20 @@ on public.merchant_verification_cases for update to authenticated
 using (private.novera_is_platform_admin())
 with check (private.novera_is_platform_admin());
 
-create policy "members can view verification evidence metadata"
+create policy "members and platform admins can view verification evidence metadata"
 on public.merchant_verification_evidence for select to authenticated
-using (exists (
-  select 1 from public.merchant_verification_cases c
-  where c.id = case_id and private.novera_is_org_member(c.organization_id)
-));
+using (
+  private.novera_is_platform_admin()
+  or exists (
+    select 1 from public.merchant_verification_cases c
+    where c.id = case_id and private.novera_is_org_member(c.organization_id)
+  )
+);
+
+create policy "platform admins can review verification evidence"
+on public.merchant_verification_evidence for update to authenticated
+using (private.novera_is_platform_admin())
+with check (private.novera_is_platform_admin());
 
 create policy "owners and admins can add verification evidence metadata"
 on public.merchant_verification_evidence for insert to authenticated
@@ -354,9 +366,12 @@ with check (
   )
 );
 
-create policy "supplier members can view their catalogue"
+create policy "supplier members and platform admins can view catalogue"
 on public.supplier_catalogue_items for select to authenticated
-using (private.novera_has_org_role(organization_id, array['owner','admin','supplier']));
+using (
+  private.novera_has_org_role(organization_id, array['owner','admin','supplier'])
+  or private.novera_is_platform_admin()
+);
 
 create policy "supplier members can create catalogue drafts"
 on public.supplier_catalogue_items for insert to authenticated

@@ -115,6 +115,18 @@ export function Header() {
               Categories
             </a>
             <a
+              href="/business"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/business');
+              }}
+              className={`hover:text-white transition-colors whitespace-nowrap ${
+                currentPath === '/business' ? 'text-[#C8F75A] font-semibold underline underline-offset-8' : ''
+              }`}
+            >
+              Business
+            </a>
+            <a
               href="/help"
               onClick={(e) => {
                 e.preventDefault();

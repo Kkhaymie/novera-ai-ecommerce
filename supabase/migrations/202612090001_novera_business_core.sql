@@ -400,7 +400,8 @@ with check (private.novera_is_platform_admin());
 create policy "buyer members can view their procurement requests"
 on public.procurement_requests for select to authenticated
 using (
-  private.novera_is_org_member(buyer_organization_id)
+  private.novera_is_platform_admin()
+  or private.novera_is_org_member(buyer_organization_id)
   or private.novera_is_invited_supplier(id)
 );
 
@@ -422,7 +423,9 @@ using (
   exists (
     select 1 from public.procurement_requests r
     where r.id = request_id
-      and (private.novera_is_org_member(r.buyer_organization_id) or private.novera_is_invited_supplier(r.id))
+      and (private.novera_is_platform_admin()
+        or private.novera_is_org_member(r.buyer_organization_id)
+        or private.novera_is_invited_supplier(r.id))
   )
 );
 
@@ -486,7 +489,8 @@ with check (
 create policy "request participants can view supplier quotes"
 on public.supplier_quotes for select to authenticated
 using (
-  private.novera_is_org_member(supplier_organization_id)
+  private.novera_is_platform_admin()
+  or private.novera_is_org_member(supplier_organization_id)
   or exists (
     select 1 from public.procurement_requests r
     where r.id = request_id and private.novera_is_org_member(r.buyer_organization_id)
@@ -537,7 +541,8 @@ using (
     select 1 from public.supplier_quotes q
     join public.procurement_requests r on r.id = q.request_id
     where q.id = quote_id
-      and (private.novera_is_org_member(q.supplier_organization_id)
+      and (private.novera_is_platform_admin()
+        or private.novera_is_org_member(q.supplier_organization_id)
         or private.novera_is_org_member(r.buyer_organization_id))
   )
 );

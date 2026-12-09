@@ -188,8 +188,40 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
   const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({ USD: 1 });
   const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
   const [ratesError, setRatesError] = useState<string | null>(null);
-  useEffect(() => { let active = true; getUsdRates().then(snapshot => { if(active){setExchangeRates(snapshot.rates);setRatesUpdatedAt(snapshot.updatedAt);setRatesError(null);} }).catch(error => { if(active)setRatesError(error instanceof Error ? error.message : 'Rates unavailable'); }); return () => { active = false; }; }, []);
-  const formatProductPrice = useCallback((usdAmount:number) => { try { return formatMoney(convertUsd(usdAmount, selectedMarket.currency, exchangeRates), selectedMarket.currency); } catch { return formatMoney(usdAmount, 'USD') + ' · rate unavailable'; } }, [selectedMarket.currency, exchangeRates]);
+  useEffect(() => {
+    let active = true;
+    const refresh = (force: boolean) => {
+      getUsdRates(force).then(snapshot => {
+        if (!active) return;
+        setExchangeRates(snapshot.rates);
+        setRatesUpdatedAt(snapshot.updatedAt);
+        setRatesError(null);
+      }).catch(error => {
+        if (active) setRatesError(error instanceof Error ? error.message : 'Rates unavailable');
+      });
+    };
+    refresh(false);
+    const refreshTimer = window.setInterval(() => refresh(true), 15 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh(false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+  const formatProductPrice = useCallback((usdAmount: number) => {
+    try {
+      if (selectedMarket.currency !== 'USD' && (!ratesUpdatedAt || Date.now() - Date.parse(ratesUpdatedAt) > 48 * 60 * 60 * 1000)) {
+        throw new Error('Exchange rates are not current.');
+      }
+      return formatMoney(convertUsd(usdAmount, selectedMarket.currency, exchangeRates), selectedMarket.currency);
+    } catch {
+      return formatMoney(usdAmount, 'USD') + ' (local rate unavailable)';
+    }
+  }, [selectedMarket.currency, exchangeRates, ratesUpdatedAt]);
 
   // 4. Complete 178-Product Catalogue
   const [products] = useState<NoveraProduct[]>(NOVERA_CATALOGUE_PRODUCTS);
@@ -202,7 +234,16 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       const raw = localStorage.getItem(STORAGE_KEYS.CART);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          // Rehydrate from today's catalogue; never trust an old locally stored price.
+          return parsed.flatMap(item => {
+            const savedId = item?.product?.id ?? item?.product?.product_id;
+            const product = NOVERA_CATALOGUE_PRODUCTS.find(p => p.id === savedId);
+            const quantity = Number(item?.quantity);
+            if (!product || !Number.isInteger(quantity) || quantity < 1) return [];
+            return [{ product, quantity: Math.min(quantity, 99) }];
+          });
+        }
       }
     } catch {
       // ignore

@@ -1,4 +1,5 @@
 import { CatalogueCategory, CountryMarket, NoveraProduct } from '../types/commerce';
+import { resolveUsdPrice } from './usdPricing';
 import { GLOBAL_MARKETS } from './globalMarkets';
 import {
   EXACT_SINGLE_PRODUCT_PHOTOS,
@@ -412,6 +413,8 @@ function parseCatalogueTSV(tsv: string): NoveraProduct[] {
     seenIds.add(product_id);
 
     const numericPrice = Number(price_ngn.replace(/[^0-9.]/g, '')) || 0;
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) throw new Error('Invalid NGN source price for ' + product_id);
+    const usdPricing = resolveUsdPrice(product_id, numericPrice);
     const stock_quantity = parseInt(stockRaw, 10) || 0;
     const category = categoryRaw as CatalogueCategory;
     const isUnconfirmedShowcaseRecord = availability.toLowerCase() === 'not confirmed';
@@ -423,8 +426,9 @@ function parseCatalogueTSV(tsv: string): NoveraProduct[] {
       product_name,
       category,
       brand,
-      price: numericPrice / 1367.460956,
-      price_usd: numericPrice / 1367.460956,
+      price: usdPricing.usd,
+      price_usd: usdPricing.usd,
+      price_source: usdPricing.source,
       measurement_status: 'seller_required',
       price_ngn,
       currency: 'USD',

@@ -39,6 +39,8 @@ export interface NoveraProduct {
   brand: string;
   price: number;
   price_usd: number;
+  /** Approved USD list price or provisional snapshot conversion from legacy NGN. */
+  price_source: "seller_approved" | "legacy_ngn_snapshot";
   item_weight_kg?: number;
   item_length_cm?: number;
   item_width_cm?: number;

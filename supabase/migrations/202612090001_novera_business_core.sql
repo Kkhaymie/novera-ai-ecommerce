@@ -306,6 +306,11 @@ with check (
   and status = 'pending'
 );
 
+create policy "platform admins can activate or suspend organizations"
+on public.business_organizations for update to authenticated
+using (private.novera_is_platform_admin())
+with check (private.novera_is_platform_admin());
+
 create policy "members can view organization membership"
 on public.business_organization_members for select to authenticated
 using (private.novera_is_org_member(organization_id));
@@ -321,10 +326,8 @@ with check (
   or private.novera_has_org_role(organization_id, array['owner','admin'])
 );
 
-create policy "owners and admins can update memberships"
-on public.business_organization_members for update to authenticated
-using (private.novera_has_org_role(organization_id, array['owner','admin']))
-with check (private.novera_has_org_role(organization_id, array['owner','admin']));
+-- Membership role changes are intentionally server-admin-only.
+-- Do not permit tenant admins to promote themselves or others to owner.
 
 create policy "members can view verification cases"
 on public.merchant_verification_cases for select to authenticated
@@ -442,15 +445,35 @@ with check (
   )
 );
 
-create policy "buyer members can manage procurement invitations"
-on public.procurement_invitations for all to authenticated
+create policy "request participants can view procurement invitations"
+on public.procurement_invitations for select to authenticated
+using (
+  private.novera_is_org_member(supplier_organization_id)
+  or exists (
+    select 1 from public.procurement_requests r
+    where r.id = request_id
+      and private.novera_has_org_role(r.buyer_organization_id, array['owner','admin','buyer'])
+  )
+);
+
+create policy "buyer members can create procurement invitations"
+on public.procurement_invitations for insert to authenticated
+with check (
+  exists (
+    select 1 from public.procurement_requests r
+    where r.id = request_id
+      and private.novera_has_org_role(r.buyer_organization_id, array['owner','admin','buyer'])
+  )
+);
+
+create policy "buyer members can update procurement invitations"
+on public.procurement_invitations for update to authenticated
 using (
   exists (
     select 1 from public.procurement_requests r
     where r.id = request_id
       and private.novera_has_org_role(r.buyer_organization_id, array['owner','admin','buyer'])
   )
-  or private.novera_is_org_member(supplier_organization_id)
 )
 with check (
   exists (
@@ -526,6 +549,7 @@ using (
     select 1 from public.supplier_quotes q
     where q.id = quote_id
       and private.novera_has_org_role(q.supplier_organization_id, array['owner','admin','supplier'])
+      and private.novera_is_invited_supplier(q.request_id)
       and q.status in ('draft','submitted','clarification_requested')
   )
 )
@@ -538,13 +562,15 @@ with check (
   )
 );
 
-create policy "organization members can view audit events"
+create policy "organization members and platform admins can view audit events"
 on public.business_audit_events for select to authenticated
-using (organization_id is not null and private.novera_is_org_member(organization_id));
+using (
+  private.novera_is_platform_admin()
+  or (organization_id is not null and private.novera_is_org_member(organization_id))
+);
 
-create policy "organization members can append audit events"
-on public.business_audit_events for insert to authenticated
-with check (organization_id is not null and private.novera_is_org_member(organization_id) and actor_user_id = auth.uid());
+-- Audit events are written only by trusted server-side operations (service role).
+-- Tenant clients cannot manufacture or rewrite their own audit history.
 
 -- updated_at is maintained by the API layer for explicit, auditable writes.
 -- Private storage bucket policies for merchant evidence must be configured separately

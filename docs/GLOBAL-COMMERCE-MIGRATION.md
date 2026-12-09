@@ -15,3 +15,11 @@
 ## Payment and release status
 - Checkout is gateway-ready UI only. No payment is processed, no real payment details are collected, and no order is placed.
 - Provisional USD conversions are not approved seller prices. Before real sales, obtain seller-approved USD price lists, shipping quotes, tax/duty rules and payment-provider eligibility/configuration.
+
+
+## Security and support review status
+- The chat API has a best-effort in-memory guard of 12 requests per minute per observed client IP. It is per serverless instance and must not be represented as a global abuse-control measure.
+- Chat responses now send no-store cache headers. Operational logs record only upstream HTTP status, error class, timeout state, or missing configuration; customer message text, session contents, credentials and webhook URLs are not logged.
+- A Vercel Firewall / edge rate-limit rule for `/api/chat` remains a production prerequisite. Firewall configuration could not be verified or changed through the available Vercel connection.
+- Help Centre copy now distinguishes global country/currency selection from confirmed delivery availability. Payment, refund, return and cancellation information describes future live-order handling and clearly states that the demo does not accept payments or create orders.
+- The preview branch has a branch-scoped `NOVERA_AI_WEBHOOK_URL` secret. The Production environment and existing n8n workflow remain unchanged.

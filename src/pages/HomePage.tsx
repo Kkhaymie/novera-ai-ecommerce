@@ -48,7 +48,7 @@ export function HomePage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <div className="lg:col-span-6 space-y-6">
               <p className="text-xs font-semibold uppercase tracking-widest text-[#C8F75A]">
-                NOVERA PAN-AFRICAN MARKETPLACE
+                NOVERA GLOBAL MARKETPLACE
               </p>
 
               <h1 className="font-display text-4xl sm:text-5xl lg:text-[60px] font-extrabold text-white tracking-tight leading-[1.08] text-balance">
@@ -58,7 +58,7 @@ export function HomePage() {
               </h1>
 
               <p className="text-base sm:text-lg text-[#CBD5E1] leading-relaxed max-w-xl">
-                Curated smartphones, laptops, home appliances, fashion, and everyday essentials across six African markets—assisted in real time by Novera AI.
+                Curated smartphones, laptops, home appliances, fashion, and everyday essentials with country-based currency display and shopping assistance from Novera AI.
               </p>
 
               {/* Single Integrated Catalogue Search Experience */}
@@ -102,7 +102,7 @@ export function HomePage() {
                 </button>
                 <span className="text-[#334155]" aria-hidden="true">·</span>
                 <span className="text-xs text-[#94A3B8]">
-                  Market: <strong className="text-white font-medium">{selectedMarket.name}</strong> · Prices shown in NGN (₦)
+                  Market: <strong className="text-white font-medium">{selectedMarket.name}</strong> · Prices shown in {selectedMarket.currency}
                 </span>
               </div>
             </div>
@@ -186,8 +186,8 @@ export function HomePage() {
 
           <div className="flex items-center gap-4">
             <span className="text-xs text-[#94A3B8]">
-              Prices shown in NGN (₦)
-              {selectedMarket.currency !== 'NGN' && (
+              Prices shown in {selectedMarket.currency}
+              {false && (
                 <>
                   {' · '}
                   <button
@@ -232,9 +232,9 @@ export function HomePage() {
           <div className="flex items-start gap-3.5">
             <Globe className="w-5 h-5 text-[#087F5B] shrink-0 mt-0.5" />
             <div>
-              <h3 className="text-sm font-semibold text-white">Six African Markets</h3>
+              <h3 className="text-sm font-semibold text-white">Global Country Selection</h3>
               <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed">
-                Serving Nigeria, Ghana, South Africa, Kenya, Tanzania, and Benin Republic with base pricing in NGN.
+                Select a shopping country to view catalogue prices in its local currency, converted from Novera’s USD reference prices. Delivery availability is confirmed separately.
               </p>
             </div>
           </div>

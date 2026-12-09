@@ -9,7 +9,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext';
-import { NOVERA_MARKETS } from '../data/catalogue';
+import { GLOBAL_MARKETS } from '../data/globalMarkets';
 
 export function Header() {
   const {
@@ -25,6 +25,7 @@ export function Header() {
   } = useCommerce();
 
   const [isCountryOpen, setIsCountryOpen] = useState(false);
+  const [countrySearch, setCountrySearch] = useState("");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const countryDropdownRef = useRef<HTMLDivElement>(null);
@@ -114,6 +115,18 @@ export function Header() {
               Categories
             </a>
             <a
+              href="/business"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/business');
+              }}
+              className={`hover:text-white transition-colors whitespace-nowrap ${
+                currentPath === '/business' ? 'text-[#C8F75A] font-semibold underline underline-offset-8' : ''
+              }`}
+            >
+              Business
+            </a>
+            <a
               href="/help"
               onClick={(e) => {
                 e.preventDefault();
@@ -166,7 +179,7 @@ export function Header() {
               type="button"
               onClick={() => setIsCountryOpen((prev) => !prev)}
               aria-expanded={isCountryOpen}
-              aria-label={`Selected market: ${selectedMarket.name} (${selectedMarket.currency} ${selectedMarket.symbol}). Catalogue base prices shown in NGN`}
+              aria-label={`Selected market: ${selectedMarket.name} (${selectedMarket.currency} ${selectedMarket.symbol}). Catalogue reference prices in USD`}
               className="h-10 px-3 rounded-lg bg-[#101828] border border-[#1E293B] hover:border-[#334155] flex items-center gap-1.5 text-xs font-medium text-[#F8FAFC] transition-colors whitespace-nowrap"
             >
               <Globe className="w-3.5 h-3.5 text-[#087F5B]" />
@@ -179,15 +192,16 @@ export function Header() {
             </button>
 
             {isCountryOpen && (
-              <div className="absolute right-0 mt-2 w-72 rounded-xl bg-[#101828] border border-[#1E293B] shadow-2xl p-2.5 z-50">
+              <div className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-2rem))] max-h-[min(75vh,34rem)] overflow-y-auto rounded-xl bg-[#101828] border border-[#1E293B] shadow-2xl p-2.5 z-50">
                 <div className="px-2.5 py-2 border-b border-[#1E293B] mb-1.5">
                   <p className="text-xs font-semibold text-white">Select Shopping Market</p>
                   <p className="text-[11px] text-[#94A3B8] mt-0.5 leading-snug">
-                    Prices are shown in <strong className="text-white">NGN (₦)</strong>. Ask Novera AI to convert any price into your local currency.
+                    Prices are displayed in your selected country currency. USD is the catalogue reference currency.
                   </p>
                 </div>
+                <input aria-label="Search countries" value={countrySearch} onChange={e=>setCountrySearch(e.target.value)} placeholder="Search country or currency..." className="w-full my-2 rounded-lg bg-[#0B0F17] border border-[#334155] px-3 py-2 text-sm text-white" />
                 <div className="space-y-1">
-                  {NOVERA_MARKETS.map((market) => {
+                  {GLOBAL_MARKETS.filter(m => (m.name+" "+m.currency+" "+m.code).toLowerCase().includes(countrySearch.toLowerCase())).map((market) => {
                     const active = market.code === selectedMarket.code;
                     return (
                       <button
@@ -196,6 +210,7 @@ export function Header() {
                         onClick={() => {
                           setSelectedCountryCode(market.code);
                           setIsCountryOpen(false);
+                          setCountrySearch("");
                         }}
                         className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors ${
                           active
@@ -305,6 +320,16 @@ export function Header() {
             className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-white hover:bg-[#0B0F17]"
           >
             Browse 11 Categories
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              navigate('/business');
+              setIsMobileMenuOpen(false);
+            }}
+            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-white hover:bg-[#0B0F17]"
+          >
+            Novera Business
           </button>
           <button
             type="button"

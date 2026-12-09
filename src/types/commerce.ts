@@ -1,6 +1,6 @@
-export type CountryCode = 'NG' | 'GH' | 'ZA' | 'KE' | 'TZ' | 'BJ';
+export type CountryCode = string;
 
-export type CurrencyCode = 'NGN' | 'GHS' | 'ZAR' | 'KES' | 'TZS' | 'XOF';
+export type CurrencyCode = string;
 
 export interface CountryMarket {
   code: CountryCode;
@@ -38,6 +38,18 @@ export interface NoveraProduct {
   category: CatalogueCategory;
   brand: string;
   price: number;
+  price_usd: number;
+  /** Approved USD list price or provisional snapshot conversion from legacy NGN. */
+  price_source: "seller_approved" | "legacy_ngn_snapshot";
+  item_weight_kg?: number;
+  item_length_cm?: number;
+  item_width_cm?: number;
+  item_height_cm?: number;
+  packed_weight_kg?: number;
+  packed_length_cm?: number;
+  packed_width_cm?: number;
+  packed_height_cm?: number;
+  measurement_status: "verified" | "seller_required";
   price_ngn: string;
   currency: CurrencyCode;
   stock_quantity: number;

@@ -21,6 +21,9 @@ import {
   OrdersPage,
 } from './pages/CommercePages';
 import { InfoPolicyPage } from './pages/InfoPolicyPages';
+import { CheckoutPage } from './pages/CheckoutPage';
+import { BusinessPage } from './pages/BusinessPage';
+import { OperationsConsolePage } from './pages/OperationsConsolePage';
 
 function RouterView() {
   const { currentPath } = useCommerce();
@@ -41,6 +44,9 @@ function RouterView() {
   if (currentPath === '/ai-assistant') {
     return <AIAssistantPage />;
   }
+  if (currentPath === '/checkout') { return <CheckoutPage />; }
+  if (currentPath === '/business') { return <BusinessPage />; }
+  if (currentPath === '/business/operations') { return <OperationsConsolePage />; }
   if (currentPath === '/cart') {
     return <CartPage />;
   }

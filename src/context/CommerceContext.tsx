@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { NOVERA_CATALOGUE_PRODUCTS, NOVERA_MARKETS } from '../data/catalogue';
+import { convertUsd, getUsdRates, formatMoney } from '../services/currency';
 import {
   CartItem,
   ChatMessage,
@@ -42,6 +43,10 @@ interface CommerceContextValue {
   clearCart: () => void;
   cartCount: number;
   cartSubtotalsByCurrency: Record<string, number>;
+  exchangeRates: Record<string, number>;
+  ratesUpdatedAt: string | null;
+  ratesError: string | null;
+  formatProductPrice: (usdAmount: number) => string;
 
   // Wishlist
   wishlistIds: string[];
@@ -98,7 +103,7 @@ const INITIAL_WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome-msg',
   role: 'assistant',
   content:
-    'Hello! I am Novera AI, your personal shopping assistant. Ask me to find products across our 178-item catalogue, check prices or specifications, convert NGN prices into GHS, ZAR, KES, TZS, or XOF, or answer questions about delivery and returns.',
+    'Hello! I am Novera AI, your personal shopping assistant. Ask me to find products across our 178-item catalogue, check prices or specifications, see prices in the selected market currency, or answer questions about delivery and returns.',
   timestamp: new Date().toISOString(),
 };
 
@@ -162,6 +167,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedCountryCode = useCallback(
     (code: CountryCode) => {
+      if (!NOVERA_MARKETS.some((m) => m.code === code)) return;
       setSelectedCountryCodeState(code);
       try {
         localStorage.setItem(STORAGE_KEYS.COUNTRY, code);
@@ -172,12 +178,62 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       if (market) {
         pushToast(
           `Market set to ${market.name} (${market.currency})`,
-          'Catalogue base prices are in NGN (₦). Ask Novera AI for currency conversion.'
+          'USD is the catalogue reference currency; prices follow your selected market.'
         );
       }
     },
     [pushToast]
   );
+
+  const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({ USD: 1 });
+  const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
+  const [ratesError, setRatesError] = useState<string | null>(null);
+  const ratesErrorRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const refresh = (force: boolean) => {
+      getUsdRates(force).then(snapshot => {
+        if (!active) return;
+        setExchangeRates(snapshot.rates);
+        setRatesUpdatedAt(snapshot.updatedAt);
+        ratesErrorRef.current = null;
+        setRatesError(null);
+      }).catch(error => {
+        if (active) {
+          const message = error instanceof Error ? error.message : 'Rates unavailable';
+          ratesErrorRef.current = message;
+          setRatesError(message);
+        }
+      });
+    };
+    refresh(false);
+    // Recover automatically when the first FX request fails. A visitor should not
+    // need to reload the storefront to see a converted price after a transient outage.
+    const retryTimer = window.setInterval(() => {
+      if (ratesErrorRef.current) refresh(true);
+    }, 30 * 1000);
+    const refreshTimer = window.setInterval(() => refresh(true), 15 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh(Boolean(ratesErrorRef.current));
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(retryTimer);
+      window.clearInterval(refreshTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+  const formatProductPrice = useCallback((usdAmount: number) => {
+    try {
+      if (selectedMarket.currency !== 'USD' && (!ratesUpdatedAt || Date.now() - Date.parse(ratesUpdatedAt) > 48 * 60 * 60 * 1000)) {
+        throw new Error('Exchange rates are not current.');
+      }
+      return formatMoney(convertUsd(usdAmount, selectedMarket.currency, exchangeRates), selectedMarket.currency);
+    } catch {
+      return formatMoney(usdAmount, 'USD') + ` (USD reference; ${selectedMarket.currency} rate unavailable)`;
+    }
+  }, [selectedMarket.currency, exchangeRates, ratesUpdatedAt]);
 
   // 4. Complete 178-Product Catalogue
   const [products] = useState<NoveraProduct[]>(NOVERA_CATALOGUE_PRODUCTS);
@@ -190,7 +246,16 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       const raw = localStorage.getItem(STORAGE_KEYS.CART);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          // Rehydrate from today's catalogue; never trust an old locally stored price.
+          return parsed.flatMap(item => {
+            const savedId = item?.product?.id ?? item?.product?.product_id;
+            const product = NOVERA_CATALOGUE_PRODUCTS.find(p => p.id === savedId);
+            const quantity = Number(item?.quantity);
+            if (!product || !Number.isInteger(quantity) || quantity < 1) return [];
+            return [{ product, quantity: Math.min(quantity, 99) }];
+          });
+        }
       }
     } catch {
       // ignore
@@ -254,16 +319,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
     [cart]
   );
 
-  const cartSubtotalsByCurrency = useMemo(() => {
-    const totals: Record<string, number> = {};
-    for (const item of cart) {
-      const curr = item.product.currency || 'NGN';
-      totals[curr] = (totals[curr] || 0) + item.product.price * item.quantity;
-    }
-    return totals;
-  }, [cart]);
-
-  // 6. Wishlist
+  const cartSubtotalsByCurrency = useMemo(() => ({ USD: cart.reduce((sum,item)=>sum + item.product.price * item.quantity,0) }), [cart]);  // 6. Wishlist
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.WISHLIST);
@@ -350,7 +406,15 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
               Accept: 'application/json',
             },
             body: JSON.stringify({
-              message: trimmedPrompt,
+              message: `[Store context: selected country ${selectedMarket.name} (${selectedCountryCode}); preferred display currency ${selectedMarket.currency}; catalogue reference currency USD. ${(() => {
+                const rate = selectedMarket.currency === 'USD' ? 1 : exchangeRates[selectedMarket.currency];
+                const updated = ratesUpdatedAt ? Date.parse(ratesUpdatedAt) : NaN;
+                const fresh = Number.isFinite(rate) && rate > 0 && Number.isFinite(updated) &&
+                  Date.now() - updated >= 0 && Date.now() - updated < 48 * 60 * 60 * 1000;
+                return fresh
+                  ? `Verified FX rate: 1 USD = ${rate} ${selectedMarket.currency}, updated ${ratesUpdatedAt}. Use this rate when discussing USD reference prices.`
+                  : `No verified current FX rate for ${selectedMarket.currency}. Do not invent a conversion; explain that local conversion is unavailable and use USD reference prices.`;
+              })()}]\n\nCustomer message: ${trimmedPrompt}`,
               sessionId,
             }),
             signal: controller.signal,
@@ -418,7 +482,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
         setIsSendingChat(false);
       }
     },
-    [sessionId]
+    [sessionId, selectedCountryCode, selectedMarket, exchangeRates, ratesUpdatedAt]
   );
 
   const sendChatMessage = useCallback(
@@ -498,6 +562,10 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       clearCart,
       cartCount,
       cartSubtotalsByCurrency,
+      exchangeRates,
+      ratesUpdatedAt,
+      ratesError,
+      formatProductPrice,
       wishlistIds,
       toggleWishlist,
       isInWishlist,
@@ -544,6 +612,10 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       retryFailedMessage,
       clearChatHistory,
       openAIWithPrompt,
+      exchangeRates,
+      ratesUpdatedAt,
+      ratesError,
+      formatProductPrice,
       toasts,
       dismissToast,
       pushToast,

@@ -1,59 +1,12 @@
 import { CatalogueCategory, CountryMarket, NoveraProduct } from '../types/commerce';
+import { resolveUsdPrice } from './usdPricing';
+import { GLOBAL_MARKETS } from './globalMarkets';
 import {
   EXACT_SINGLE_PRODUCT_PHOTOS,
   buildProductAssetManifest,
 } from './productVisuals';
 
-export const NOVERA_MARKETS: CountryMarket[] = [
-  {
-    code: 'NG',
-    name: 'Nigeria',
-    currency: 'NGN',
-    symbol: '₦',
-    regionLabel: 'West Africa HQ',
-    hubCity: 'Lagos / Abuja',
-  },
-  {
-    code: 'GH',
-    name: 'Ghana',
-    currency: 'GHS',
-    symbol: 'GH₵',
-    regionLabel: 'West Africa',
-    hubCity: 'Accra',
-  },
-  {
-    code: 'ZA',
-    name: 'South Africa',
-    currency: 'ZAR',
-    symbol: 'R',
-    regionLabel: 'Southern Africa',
-    hubCity: 'Johannesburg / Cape Town',
-  },
-  {
-    code: 'KE',
-    name: 'Kenya',
-    currency: 'KES',
-    symbol: 'KSh',
-    regionLabel: 'East Africa',
-    hubCity: 'Nairobi',
-  },
-  {
-    code: 'TZ',
-    name: 'Tanzania',
-    currency: 'TZS',
-    symbol: 'TSh',
-    regionLabel: 'East Africa',
-    hubCity: 'Dar es Salaam',
-  },
-  {
-    code: 'BJ',
-    name: 'Benin Republic',
-    currency: 'XOF',
-    symbol: 'CFA',
-    regionLabel: 'West Africa',
-    hubCity: 'Cotonou',
-  },
-];
+export const NOVERA_MARKETS: CountryMarket[] = GLOBAL_MARKETS;
 
 export const HERO_IMAGE_PATH = '/src/assets/images/hero_flagship_commerce_1791498554928.jpg';
 
@@ -460,6 +413,8 @@ function parseCatalogueTSV(tsv: string): NoveraProduct[] {
     seenIds.add(product_id);
 
     const numericPrice = Number(price_ngn.replace(/[^0-9.]/g, '')) || 0;
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) throw new Error('Invalid NGN source price for ' + product_id);
+    const usdPricing = resolveUsdPrice(product_id, numericPrice);
     const stock_quantity = parseInt(stockRaw, 10) || 0;
     const category = categoryRaw as CatalogueCategory;
     const isUnconfirmedShowcaseRecord = availability.toLowerCase() === 'not confirmed';
@@ -471,9 +426,12 @@ function parseCatalogueTSV(tsv: string): NoveraProduct[] {
       product_name,
       category,
       brand,
-      price: numericPrice,
+      price: usdPricing.usd,
+      price_usd: usdPricing.usd,
+      price_source: usdPricing.source,
+      measurement_status: 'seller_required',
       price_ngn,
-      currency: 'NGN',
+      currency: 'USD',
       stock_quantity,
       availability,
       colour,
@@ -503,11 +461,4 @@ export const NOVERA_AI_SUGGESTED_PROMPTS = [
   'I want to speak to customer support.',
 ];
 
-export function formatCurrencyAmount(amount: number, currency: string = 'NGN'): string {
-  const market = NOVERA_MARKETS.find((m) => m.currency === currency);
-  const symbol = market ? market.symbol : `${currency} `;
-  return `${symbol}${amount.toLocaleString('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })}`;
-}
+export function formatCurrencyAmount(amount: number, currency: string = 'USD'): string { try { return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: currency === 'JPY' || currency === 'KRW' ? 0 : 2 }).format(amount); } catch { return currency + ' ' + amount.toFixed(2); } }

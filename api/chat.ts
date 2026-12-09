@@ -27,6 +27,7 @@ import { randomUUID } from 'node:crypto';
 
 interface ServerlessRequest {
   method?: string;
+  headers?: Record<string, string | string[] | undefined>;
   body?: {
     message?: unknown;
     sessionId?: unknown;
@@ -50,6 +51,37 @@ interface ServerlessResponse {
 const N8N_TIMEOUT_MS = 45000;
 const MAX_MESSAGE_LENGTH = 1500;
 const MAX_SESSION_ID_LENGTH = 128;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 12;
+
+// Best-effort per-instance guard. Vercel serverless instances do not share
+// memory; configure a Vercel Firewall rate-limit rule for global enforcement.
+const requestWindows = new Map<string, { count: number; resetAt: number }>();
+
+function getClientKey(req: ServerlessRequest): string {
+  const forwarded = req.headers?.['x-forwarded-for'];
+  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const ip = typeof raw === 'string' ? raw.split(',')[0].trim() : '';
+  return ip.slice(0, 64) || 'unknown';
+}
+
+function isRateLimited(key: string, now = Date.now()): boolean {
+  if (requestWindows.size > 5000) {
+    for (const [entryKey, entry] of requestWindows) {
+      if (entry.resetAt <= now) requestWindows.delete(entryKey);
+    }
+    if (requestWindows.size > 5000) requestWindows.clear();
+  }
+
+  const current = requestWindows.get(key);
+  if (!current || current.resetAt <= now) {
+    requestWindows.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+
+  current.count += 1;
+  return current.count > RATE_LIMIT_MAX_REQUESTS;
+}
 
 // ------------------------------------------------------------
 // SEND ONE REQUEST TO N8N
@@ -129,14 +161,29 @@ export default async function handler(
   }
 
   // ----------------------------------------------------------
-  // 2. READ CUSTOMER MESSAGE AND SESSION ID
+  // 2. APPLY A BEST-EFFORT REQUEST LIMIT
+  // ----------------------------------------------------------
+  // This limits bursts per serverless instance. It is not a global
+  // limit because Vercel instances do not share this in-memory map.
+  // ----------------------------------------------------------
+
+  if (isRateLimited(getClientKey(req))) {
+    res.status(429).json({
+      ok: false,
+      error: 'You have sent several messages. Please wait a minute and try again.',
+    });
+    return;
+  }
+
+  // ----------------------------------------------------------
+  // 3. READ CUSTOMER MESSAGE AND SESSION ID
   // ----------------------------------------------------------
 
   const rawMessage = req.body?.message;
   const rawSessionId = req.body?.sessionId;
 
   // ----------------------------------------------------------
-  // 3. VALIDATE CUSTOMER MESSAGE
+  // 4. VALIDATE CUSTOMER MESSAGE
   // ----------------------------------------------------------
 
   if (
@@ -152,7 +199,7 @@ export default async function handler(
   }
 
   // ----------------------------------------------------------
-  // 4. SANITIZE MESSAGE
+  // 5. SANITIZE MESSAGE
   // ----------------------------------------------------------
 
   const sanitizedMessage = rawMessage
@@ -160,7 +207,7 @@ export default async function handler(
     .slice(0, MAX_MESSAGE_LENGTH);
 
   // ----------------------------------------------------------
-  // 5. MANAGE CONVERSATION SESSION
+  // 6. MANAGE CONVERSATION SESSION
   // ----------------------------------------------------------
   // Use the session ID supplied by the website when valid.
   //
@@ -180,7 +227,7 @@ export default async function handler(
       : randomUUID();
 
   // ----------------------------------------------------------
-  // 6. READ N8N WEBHOOK FROM ENVIRONMENT VARIABLES
+  // 7. READ N8N WEBHOOK FROM ENVIRONMENT VARIABLES
   // ----------------------------------------------------------
   // The preferred variable is:
   //
@@ -199,7 +246,7 @@ export default async function handler(
   ).trim();
 
   // ----------------------------------------------------------
-  // 7. VERIFY WEBHOOK CONFIGURATION
+  // 8. VERIFY WEBHOOK CONFIGURATION
   // ----------------------------------------------------------
 
   if (!webhookUrl) {
@@ -213,7 +260,7 @@ export default async function handler(
   }
 
   // ----------------------------------------------------------
-  // 8. CALL NOVERA AI WORKFLOW
+  // 9. CALL NOVERA AI WORKFLOW
   // ----------------------------------------------------------
 
   try {
@@ -226,10 +273,11 @@ export default async function handler(
     );
 
     // --------------------------------------------------------
-    // 9. HANDLE N8N HTTP ERRORS
+    // 10. HANDLE N8N HTTP ERRORS
     // --------------------------------------------------------
 
     if (!upstream.ok) {
+      console.error('[Novera AI] Upstream request failed', { status: upstream.status });
       res.status(502).json({
         ok: false,
         statusCode: upstream.status,
@@ -241,7 +289,7 @@ export default async function handler(
     }
 
     // --------------------------------------------------------
-    // 10. PARSE N8N RESPONSE
+    // 11. PARSE N8N RESPONSE
     // --------------------------------------------------------
     // Supports JSON and plain-text responses.
     // --------------------------------------------------------
@@ -255,7 +303,7 @@ export default async function handler(
     }
 
     // --------------------------------------------------------
-    // 11. EXTRACT THE AI RESPONSE
+    // 12. EXTRACT THE AI RESPONSE
     // --------------------------------------------------------
 
     let reply = '';
@@ -318,7 +366,7 @@ export default async function handler(
     }
 
     // --------------------------------------------------------
-    // 12. CHECK FOR AN EMPTY OR UNRECOGNIZED RESPONSE
+    // 13. CHECK FOR AN EMPTY OR UNRECOGNIZED RESPONSE
     // --------------------------------------------------------
 
     const finalReply = reply.trim();
@@ -334,7 +382,7 @@ export default async function handler(
     }
 
     // --------------------------------------------------------
-    // 13. RETURN SUCCESSFUL RESPONSE TO THE WEBSITE
+    // 14. RETURN SUCCESSFUL RESPONSE TO THE WEBSITE
     // --------------------------------------------------------
 
     res.status(200).json({
@@ -347,12 +395,17 @@ export default async function handler(
   } catch (error: unknown) {
 
     // --------------------------------------------------------
-    // 14. HANDLE TIMEOUTS AND NETWORK ERRORS
+    // 15. HANDLE TIMEOUTS AND NETWORK ERRORS
     // --------------------------------------------------------
 
     const isTimeout =
       error instanceof Error &&
       error.name === 'AbortError';
+
+    console.error('[Novera AI] Request failed', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+      timedOut: isTimeout,
+    });
 
     if (isTimeout) {
       res.status(504).json({

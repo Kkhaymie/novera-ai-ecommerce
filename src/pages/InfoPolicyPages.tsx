@@ -42,7 +42,7 @@ const OFFICIAL_FAQS = [
   {
     question: 'What should I do if my product arrives damaged?',
     answer:
-      'Contact Novera support as soon as possible. Your case will be escalated for review, and you may be asked to provide photographs showing the product, the damage or defect, the packaging, and relevant labels or order information.',
+      'For a future live purchase, contact Novera support as soon as possible. A case can then be reviewed, and you may be asked to provide photographs showing the product, the damage or defect, the packaging, and relevant labels or order information. This demonstration does not create orders or process claims.',
   },
   {
     question: 'When will I receive my refund?',
@@ -57,7 +57,7 @@ const OFFICIAL_FAQS = [
   {
     question: 'Can I speak to a human?',
     answer:
-      'Yes. Customers can request assistance from a human support representative at any time. Complex, disputed, damaged-item, or unresolved cases are escalated to the human support team.',
+      'Customers can ask Novera AI to route an unresolved request to human support. Response timing depends on the support team’s availability. Complex, disputed, or damaged-item cases should be reviewed by a human representative.',
   },
 ];
 
@@ -169,13 +169,13 @@ export function InfoPolicyPage({ variant }: InfoPolicyPageProps) {
           </div>
           <ul className="space-y-2 text-xs text-[#94A3B8] leading-relaxed">
             <li>
-              • <strong className="text-white">7-Day Return Contact Window:</strong> Contact Novera support within 7 calendar days of delivery to initiate a return for an eligible product.
+              • <strong className="text-white">Planned 7-Day Return Request Window:</strong> For eligible future live purchases, customers should contact Novera support within 7 calendar days of delivery. Final terms and eligibility will be displayed before live checkout is enabled.
             </li>
             <li>
               • <strong className="text-white">Return Condition:</strong> Items should generally be unused, in their original condition and packaging, and include relevant accessories.
             </li>
             <li>
-              • <strong className="text-white">Review &amp; Refunds:</strong> Return eligibility is subject to review. Refunds are processed after the return is reviewed and approved; processing times vary by payment method and financial institution.
+              • <strong className="text-white">Review &amp; Refunds:</strong> For future live purchases, return eligibility will be reviewed before approval. Refund timing will depend on the payment provider and financial institution. No refund can be initiated through this demonstration.
             </li>
           </ul>
         </div>
@@ -192,7 +192,7 @@ export function InfoPolicyPage({ variant }: InfoPolicyPageProps) {
               • <strong className="text-white">Damaged or Defective Products:</strong> Contact support promptly. You may be asked to provide photographs of the product, defect, packaging, and order label for escalation.
             </li>
             <li>
-              • <strong className="text-white">Order Cancellation:</strong> May be possible before dispatch. Once handed over to the courier, cancellation may no longer be possible.
+              • <strong className="text-white">Order Cancellation:</strong> For future live purchases, cancellation eligibility will depend on the seller, order status and dispatch stage.
             </li>
             <li>
               • <strong className="text-white">Payment Security:</strong> Live payment processing is not enabled in this demonstration. No card or bank details are collected. Never share OTPs, PINs, CVVs, passwords, full card numbers, or bank login credentials.

@@ -22,22 +22,22 @@ const OFFICIAL_FAQS = [
   {
     question: 'How long does delivery take?',
     answer:
-      'Delivery times depend on your country and location. In Nigeria, Lagos deliveries typically take 1–3 business days after order confirmation, other major Nigerian cities take 2–5 business days, and remote locations take 3–7 business days. In Ghana, South Africa, Kenya, Tanzania, and Benin Republic, major urban areas take approximately 2–5 business days, while remote areas may require additional time. Delivery estimates are not guaranteed.',
+      'Delivery availability and timing depend on the destination country, delivery address, product, seller and fulfilment arrangements. The global country selector supports local-currency display; it does not confirm that every product can be shipped to every country. Confirm product eligibility, delivery cost and estimated arrival before placing a live order.',
   },
   {
     question: 'Can I track my order?',
     answer:
-      'Yes. Provide your order number and the support system can check the available tracking information. Novera AI only provides tracking information returned by the connected system and never fabricates tracking statuses.',
+      'Order tracking will be available for eligible purchases once live order management and carrier integrations are enabled. This demonstration does not place orders or generate tracking numbers. Novera AI must only report tracking information returned by the connected system.',
   },
   {
     question: 'Can I cancel my order?',
     answer:
-      'Cancellation may be possible before dispatch. Once an order has been handed over to the courier or entered the delivery process, cancellation may no longer be possible.',
+      'For live purchases, cancellation eligibility will depend on the seller, order status and dispatch stage. This demonstration does not create an order or initiate a cancellation.',
   },
   {
     question: 'Can I return my product?',
     answer:
-      'Eligible customers should contact Novera support within 7 calendar days of delivery to initiate a return. Returned products should generally be unused, in their original condition and packaging, and accompanied by relevant accessories. Return eligibility is subject to review and is not automatically approved.',
+      'For eligible live purchases, customers should contact Novera support within 7 calendar days of delivery to request a return. Items should generally be unused, in their original condition and packaging, and include relevant accessories. Eligibility remains subject to review. This demonstration does not create orders or process returns.',
   },
   {
     question: 'What should I do if my product arrives damaged?',
@@ -47,12 +47,12 @@ const OFFICIAL_FAQS = [
   {
     question: 'When will I receive my refund?',
     answer:
-      'Refunds are processed after the relevant order or return has been reviewed and approved. Processing times depend on your country, original payment method, financial institution, and payment processor.',
+      'Refunds for future live purchases will be handled after an eligible order or return has been reviewed and approved. Processing times will depend on the payment provider, original payment method and financial institution. No refunds can be initiated through this demonstration because no payment is collected.',
   },
   {
     question: 'What payment methods does Novera accept?',
     answer:
-      'Novera supports card and bank-transfer payments for eligible orders, subject to market availability. Never share sensitive authentication details such as OTPs, PINs, CVVs, passwords, full card numbers, or banking login credentials.',
+      'Live payment processing has not yet been activated. The current checkout is a demonstration preview only; it does not accept card or bank-transfer payments and does not collect payment details. Never share OTPs, PINs, CVVs, passwords, full card numbers, or banking login credentials with anyone.',
   },
   {
     question: 'Can I speak to a human?',
@@ -102,16 +102,16 @@ export function InfoPolicyPage({ variant }: InfoPolicyPageProps) {
             <span>Company Information</span>
           </div>
           <p className="text-sm text-[#CBD5E1] leading-relaxed">
-            <strong className="text-white">Novera Ltd</strong> is a Nigerian online retail company building a global shopping experience for consumer electronics, home appliances, smartphones, laptops, accessories, audio products, wearables, fashion, groceries, and lifestyle products. Country-based currency display is available in the demo; delivery availability depends on destination and fulfilment arrangements.
+            <strong className="text-white">Novera Ltd</strong> is a Nigerian online retail company building a global shopping experience for consumer electronics, home appliances, smartphones, laptops, accessories, audio products, wearables, fashion, groceries, and lifestyle products. The global country selector supports local-currency display, but product-level delivery availability must be confirmed separately for each destination.
           </p>
           <p className="text-xs text-[#94A3B8] leading-relaxed">
-            USD is the catalogue reference currency. Product prices are displayed in the currency associated with the shopping country selected by the customer. Converted prices are indicative until confirmed by the payment provider at checkout.
+            USD is the catalogue reference currency. Product prices are displayed in the currency associated with the shopping country selected by the customer. Current conversions are indicative display values; no payment provider is connected and no transaction is processed in this demonstration.
           </p>
         </div>
 
         <div className="md:col-span-5 p-6 rounded-2xl bg-[#101828] border border-[#1E293B] space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-white">
-            Supported Markets &amp; Currencies
+            Country Selector &amp; Display Currencies
           </h2>
           <ul className="divide-y divide-[#1E293B] text-xs">
             {NOVERA_MARKETS.map((m) => (
@@ -130,32 +130,33 @@ export function InfoPolicyPage({ variant }: InfoPolicyPageProps) {
       <section className="p-6 sm:p-8 rounded-2xl bg-[#101828] border border-[#1E293B] space-y-5">
         <div className="flex items-center gap-2.5">
           <Truck className="w-5 h-5 text-[#087F5B]" />
-          <h2 className="text-lg font-bold text-white">Documented Delivery Guidelines</h2>
+          <h2 className="text-lg font-bold text-white">Delivery Availability &amp; Estimates</h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-[#CBD5E1] leading-relaxed">
           <div className="p-4 rounded-xl bg-[#0B0F17] border border-[#1E293B] space-y-2">
             <h3 className="text-sm font-semibold text-white">Nigeria (NGN)</h3>
             <ul className="space-y-1.5 text-[#94A3B8]">
-              <li>• <strong className="text-white">Lagos:</strong> 1–3 business days after order confirmation.</li>
-              <li>• <strong className="text-white">Other major Nigerian cities:</strong> 2–5 business days.</li>
-              <li>• <strong className="text-white">Remote locations:</strong> 3–7 business days.</li>
+              <li>• Delivery availability depends on the seller, product and destination address.</li>
+              <li>• Delivery cost and arrival estimates must be confirmed for each eligible order.</li>
+              <li>• Checkout shipping figures are illustrative estimates, not courier quotations.</li>
             </ul>
           </div>
 
           <div className="p-4 rounded-xl bg-[#0B0F17] border border-[#1E293B] space-y-2">
             <h3 className="text-sm font-semibold text-white">
-              Ghana, South Africa, Kenya, Tanzania &amp; Benin Republic
+              Other International Destinations
             </h3>
             <ul className="space-y-1.5 text-[#94A3B8]">
-              <li>• <strong className="text-white">Major cities and urban areas:</strong> Approximately 2–5 business days after order confirmation.</li>
-              <li>• <strong className="text-white">Remote or outlying areas:</strong> May require additional delivery time.</li>
+              <li>• A country appearing in the selector does not guarantee that every product can be shipped there.</li>
+              <li>• International delivery depends on seller dispatch location and confirmed courier coverage.</li>
+              <li>• Customs, duties and destination restrictions may affect cost and delivery time.</li>
             </ul>
           </div>
         </div>
 
         <p className="text-xs text-[#94A3B8]">
-          Note: Delivery estimates are not guaranteed and may be affected by courier delays, public holidays, weather conditions, or customs requirements.
+          Note: No courier service, delivery price or arrival date is confirmed until fulfilment is verified for the specific product and address. Demo shipping figures are illustrative only.
         </p>
       </section>
 
@@ -194,7 +195,7 @@ export function InfoPolicyPage({ variant }: InfoPolicyPageProps) {
               • <strong className="text-white">Order Cancellation:</strong> May be possible before dispatch. Once handed over to the courier, cancellation may no longer be possible.
             </li>
             <li>
-              • <strong className="text-white">Payment Security:</strong> Novera supports card and bank-transfer payments for eligible orders. Never share OTPs, PINs, CVVs, passwords, full card numbers, or bank login credentials.
+              • <strong className="text-white">Payment Security:</strong> Live payment processing is not enabled in this demonstration. No card or bank details are collected. Never share OTPs, PINs, CVVs, passwords, full card numbers, or bank login credentials.
             </li>
           </ul>
         </div>

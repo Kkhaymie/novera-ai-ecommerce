@@ -231,7 +231,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
       }
       return formatMoney(convertUsd(usdAmount, selectedMarket.currency, exchangeRates), selectedMarket.currency);
     } catch {
-      return formatMoney(usdAmount, 'USD') + ' (local rate unavailable)';
+      return formatMoney(usdAmount, 'USD') + ` (USD reference; ${selectedMarket.currency} rate unavailable)`;
     }
   }, [selectedMarket.currency, exchangeRates, ratesUpdatedAt]);
 
@@ -406,7 +406,15 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
               Accept: 'application/json',
             },
             body: JSON.stringify({
-              message: trimmedPrompt,
+              message: `[Store context: selected country ${selectedMarket.name} (${selectedCountryCode}); preferred display currency ${selectedMarket.currency}; catalogue reference currency USD. ${(() => {
+                const rate = selectedMarket.currency === 'USD' ? 1 : exchangeRates[selectedMarket.currency];
+                const updated = ratesUpdatedAt ? Date.parse(ratesUpdatedAt) : NaN;
+                const fresh = Number.isFinite(rate) && rate > 0 && Number.isFinite(updated) &&
+                  Date.now() - updated >= 0 && Date.now() - updated < 48 * 60 * 60 * 1000;
+                return fresh
+                  ? `Verified FX rate: 1 USD = ${rate} ${selectedMarket.currency}, updated ${ratesUpdatedAt}. Use this rate when discussing USD reference prices.`
+                  : `No verified current FX rate for ${selectedMarket.currency}. Do not invent a conversion; explain that local conversion is unavailable and use USD reference prices.`;
+              })()}]\n\nCustomer message: ${trimmedPrompt}`,
               sessionId,
             }),
             signal: controller.signal,
@@ -474,7 +482,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
         setIsSendingChat(false);
       }
     },
-    [sessionId]
+    [sessionId, selectedCountryCode, selectedMarket, exchangeRates, ratesUpdatedAt]
   );
 
   const sendChatMessage = useCallback(

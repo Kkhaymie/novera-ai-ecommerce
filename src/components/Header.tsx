@@ -324,6 +324,16 @@ export function Header() {
           <button
             type="button"
             onClick={() => {
+              navigate('/business');
+              setIsMobileMenuOpen(false);
+            }}
+            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-white hover:bg-[#0B0F17]"
+          >
+            Novera Business
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               navigate('/help');
               setIsMobileMenuOpen(false);
             }}

@@ -188,6 +188,7 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
   const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({ USD: 1 });
   const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
   const [ratesError, setRatesError] = useState<string | null>(null);
+  const ratesErrorRef = React.useRef<string | null>(null);
   useEffect(() => {
     let active = true;
     const refresh = (force: boolean) => {
@@ -195,19 +196,30 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
         setExchangeRates(snapshot.rates);
         setRatesUpdatedAt(snapshot.updatedAt);
+        ratesErrorRef.current = null;
         setRatesError(null);
       }).catch(error => {
-        if (active) setRatesError(error instanceof Error ? error.message : 'Rates unavailable');
+        if (active) {
+          const message = error instanceof Error ? error.message : 'Rates unavailable';
+          ratesErrorRef.current = message;
+          setRatesError(message);
+        }
       });
     };
     refresh(false);
+    // Recover automatically when the first FX request fails. A visitor should not
+    // need to reload the storefront to see a converted price after a transient outage.
+    const retryTimer = window.setInterval(() => {
+      if (ratesErrorRef.current) refresh(true);
+    }, 30 * 1000);
     const refreshTimer = window.setInterval(() => refresh(true), 15 * 60 * 1000);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refresh(false);
+      if (document.visibilityState === 'visible') refresh(Boolean(ratesErrorRef.current));
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
+      window.clearInterval(retryTimer);
       window.clearInterval(refreshTimer);
       document.removeEventListener('visibilitychange', onVisible);
     };

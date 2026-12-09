@@ -219,7 +219,7 @@ create or replace function public.novera_is_invited_supplier(target_request uuid
 returns boolean
 language sql stable security definer
 set search_path = public
-as $$
+as $
   select exists (
     select 1
     from public.procurement_invitations i
@@ -229,14 +229,42 @@ as $$
       and m.user_id = auth.uid()
       and i.status in ('invited','viewed','responded')
   );
-$$;
+$;
+
+create or replace function public.novera_is_verified_supplier(target_org uuid)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $
+  select exists (
+    select 1
+    from public.business_organizations o
+    join public.merchant_verification_cases v
+      on v.organization_id = o.id
+    where o.id = target_org
+      and o.status = 'active'
+      and v.status = 'verified'
+  );
+$;
+
+create or replace function public.novera_is_platform_admin()
+returns boolean
+language sql stable
+set search_path = public, auth
+as $
+  select coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'platform_admin';
+$;
 
 revoke all on function public.novera_is_org_member(uuid) from public;
 revoke all on function public.novera_has_org_role(uuid, text[]) from public;
 revoke all on function public.novera_is_invited_supplier(uuid) from public;
+revoke all on function public.novera_is_verified_supplier(uuid) from public;
+revoke all on function public.novera_is_platform_admin() from public;
 grant execute on function public.novera_is_org_member(uuid) to authenticated;
 grant execute on function public.novera_has_org_role(uuid, text[]) to authenticated;
 grant execute on function public.novera_is_invited_supplier(uuid) to authenticated;
+grant execute on function public.novera_is_verified_supplier(uuid) to authenticated;
+grant execute on function public.novera_is_platform_admin() to authenticated;
 
 alter table public.business_organizations enable row level security;
 alter table public.business_organization_members enable row level security;
@@ -256,12 +284,15 @@ using (public.novera_is_org_member(id) or owner_user_id = auth.uid());
 
 create policy "authenticated users can create buyer or supplier organizations"
 on public.business_organizations for insert to authenticated
-with check (owner_user_id = auth.uid());
+with check (owner_user_id = auth.uid() and status = 'pending');
 
-create policy "org owners and admins can update organizations"
+create policy "org owners and admins can update organization profile fields"
 on public.business_organizations for update to authenticated
 using (public.novera_has_org_role(id, array['owner','admin']))
-with check (public.novera_has_org_role(id, array['owner','admin']));
+with check (
+  public.novera_has_org_role(id, array['owner','admin'])
+  and status = 'pending'
+);
 
 create policy "members can view organization membership"
 on public.business_organization_members for select to authenticated
@@ -294,10 +325,10 @@ with check (
   and submitted_by = auth.uid()
 );
 
-create policy "owners and admins can update verification submissions"
+create policy "platform admins review merchant verification cases"
 on public.merchant_verification_cases for update to authenticated
-using (public.novera_has_org_role(organization_id, array['owner','admin']))
-with check (public.novera_has_org_role(organization_id, array['owner','admin']));
+using (public.novera_is_platform_admin())
+with check (public.novera_is_platform_admin());
 
 create policy "members can view verification evidence metadata"
 on public.merchant_verification_evidence for select to authenticated
@@ -315,10 +346,30 @@ with check (
   )
 );
 
-create policy "approved supplier members can manage their catalogue"
-on public.supplier_catalogue_items for all to authenticated
+create policy "supplier members can view their catalogue"
+on public.supplier_catalogue_items for select to authenticated
+using (public.novera_has_org_role(organization_id, array['owner','admin','supplier']));
+
+create policy "supplier members can create catalogue drafts"
+on public.supplier_catalogue_items for insert to authenticated
+with check (
+  public.novera_has_org_role(organization_id, array['owner','admin','supplier'])
+  and listing_status = 'draft'
+);
+
+create policy "verified suppliers can submit catalogue listings"
+on public.supplier_catalogue_items for update to authenticated
 using (public.novera_has_org_role(organization_id, array['owner','admin','supplier']))
-with check (public.novera_has_org_role(organization_id, array['owner','admin','supplier']));
+with check (
+  public.novera_has_org_role(organization_id, array['owner','admin','supplier'])
+  and listing_status in ('draft','submitted','archived')
+  and (listing_status <> 'submitted' or public.novera_is_verified_supplier(organization_id))
+);
+
+create policy "platform admins review catalogue listings"
+on public.supplier_catalogue_items for update to authenticated
+using (public.novera_is_platform_admin())
+with check (public.novera_is_platform_admin());
 
 create policy "buyer members can view their procurement requests"
 on public.procurement_requests for select to authenticated
@@ -412,6 +463,25 @@ using (
 )
 with check (
   public.novera_has_org_role(supplier_organization_id, array['owner','admin','supplier'])
+  and status in ('draft','submitted','clarification_requested','withdrawn')
+);
+
+create policy "buyer members can accept or reject supplier quotes"
+on public.supplier_quotes for update to authenticated
+using (
+  exists (
+    select 1 from public.procurement_requests r
+    where r.id = request_id
+      and public.novera_has_org_role(r.buyer_organization_id, array['owner','admin','buyer'])
+  )
+)
+with check (
+  exists (
+    select 1 from public.procurement_requests r
+    where r.id = request_id
+      and public.novera_has_org_role(r.buyer_organization_id, array['owner','admin','buyer'])
+  )
+  and status in ('accepted','rejected','clarification_requested')
 );
 
 create policy "quote participants can view quote line items"
@@ -456,3 +526,7 @@ with check (organization_id is not null and public.novera_is_org_member(organiza
 -- updated_at is maintained by the API layer for explicit, auditable writes.
 -- Private storage bucket policies for merchant evidence must be configured separately
 -- before any document upload is enabled.
+
+-- Platform review and merchant approval are intentionally separate from merchant self-service.
+-- Assign the platform_admin claim only through a trusted server-side Supabase Auth Admin operation.
+-- Do not expose service-role credentials to the browser.

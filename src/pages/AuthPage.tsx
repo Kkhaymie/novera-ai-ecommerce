@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, ShieldCheck, Store } from 'lucide-react';
-import { neonAuth } from '../lib/neon-auth';
+import { getNeonAuth } from '../lib/neon-auth';
 
 type AuthMode = 'sign-in' | 'sign-up';
 
@@ -16,7 +16,7 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
   const [session, setSession] = useState<{ user: { name: string; email: string; emailVerified?: boolean } } | null>(null);
 
   const refreshSession = async () => {
-    const result = await neonAuth.getSession();
+    const result = await getNeonAuth().getSession();
     if (result.data && 'user' in result.data && result.data.user) setSession(result.data as typeof session);
     else setSession(null);
   };
@@ -27,9 +27,10 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
     event.preventDefault();
     setBusy(true); setError(''); setMessage('');
     try {
+      const auth = getNeonAuth();
       const result = mode === 'sign-up'
-        ? await neonAuth.signUp(name.trim(), email.trim(), password)
-        : await neonAuth.signIn(email.trim(), password);
+        ? await auth.signUp.email({ name: name.trim(), email: email.trim(), password })
+        : await auth.signIn.email({ email: email.trim(), password });
       if (result.error) throw new Error(result.error.message || 'Authentication failed.');
       if (mode === 'sign-up') {
         setMessage('Your account registration was submitted. Check your email for any verification message before signing in.');
@@ -46,7 +47,7 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
 
   const signOut = async () => {
     setBusy(true); setError(''); setMessage('');
-    const result = await neonAuth.signOut();
+    const result = await getNeonAuth().signOut();
     if (result.error) setError(result.error.message || 'Could not sign out.');
     else { setSession(null); setMessage('You have been signed out.'); }
     setBusy(false);

@@ -5,7 +5,7 @@
 -- Authentication is not yet enabled, so subject references are text and
 -- intentionally do not presume that neon_auth.user exists.
 -- No account creation, organisation claims, or customer-facing API is enabled here.
--- All tenant tables are deny-by-default for non-owner database roles with RLS.
+-- All tenant tables use FORCE RLS with no policies (deny-by-default, including owner).
 -- Future application endpoints MUST verify the authenticated server session,
 -- enforce organisation membership, and use a least-privilege DB role.
 -- Existing Supabase migration is left untouched for reference.
@@ -17,7 +17,7 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.business_organizations (
   id uuid primary key default gen_random_uuid(),
-  owner_user_id text not null ,
+  owner_user_id text not null,
   name text not null check (length(trim(name)) between 2 and 160),
   legal_name text,
   organization_type text not null default 'both'
@@ -33,7 +33,7 @@ create table if not exists public.business_organizations (
 create table if not exists public.business_organization_members (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.business_organizations(id) on delete cascade,
-  user_id text not null ,
+  user_id text not null,
   role text not null check (role in ('owner','admin','buyer','supplier','viewer')),
   created_at timestamptz not null default now(),
   unique (organization_id, user_id)
@@ -44,8 +44,8 @@ create table if not exists public.merchant_verification_cases (
   organization_id uuid not null references public.business_organizations(id) on delete cascade,
   status text not null default 'draft'
     check (status in ('draft','submitted','under_review','verified','rejected','expired')),
-  submitted_by text ,
-  reviewed_by text ,
+  submitted_by text,
+  reviewed_by text,
   submitted_at timestamptz,
   reviewed_at timestamptz,
   reviewer_notes text,
@@ -62,8 +62,8 @@ create table if not exists public.merchant_verification_evidence (
   mime_type text,
   verification_status text not null default 'pending'
     check (verification_status in ('pending','accepted','rejected','expired')),
-  submitted_by text ,
-  reviewed_by text ,
+  submitted_by text,
+  reviewed_by text,
   reviewed_at timestamptz,
   expires_at timestamptz,
   created_at timestamptz not null default now()
@@ -100,7 +100,7 @@ create table if not exists public.procurement_requests (
   id uuid primary key default gen_random_uuid(),
   reference text not null unique,
   buyer_organization_id uuid not null references public.business_organizations(id) on delete restrict,
-  created_by text not null ,
+  created_by text not null,
   category text not null,
   destination_country char(2) not null,
   destination_detail text,
@@ -132,7 +132,7 @@ create table if not exists public.procurement_invitations (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null references public.procurement_requests(id) on delete cascade,
   supplier_organization_id uuid not null references public.business_organizations(id) on delete restrict,
-  invited_by text not null ,
+  invited_by text not null,
   status text not null default 'invited'
     check (status in ('invited','viewed','declined','responded','withdrawn')),
   invited_at timestamptz not null default now(),
@@ -143,7 +143,7 @@ create table if not exists public.supplier_quotes (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null references public.procurement_requests(id) on delete cascade,
   supplier_organization_id uuid not null references public.business_organizations(id) on delete restrict,
-  submitted_by text not null ,
+  submitted_by text not null,
   quote_currency char(3) not null,
   subtotal numeric(14,2) not null check (subtotal >= 0),
   shipping_amount numeric(14,2),
@@ -186,7 +186,7 @@ create table if not exists public.supplier_quote_items (
 create table if not exists public.business_audit_events (
   id bigint generated always as identity primary key,
   organization_id uuid references public.business_organizations(id) on delete set null,
-  actor_user_id text ,
+  actor_user_id text,
   event_type text not null,
   entity_type text not null,
   entity_id uuid,
@@ -206,15 +206,26 @@ create index if not exists idx_business_audit_org_created on public.business_aud
 -- No policies are created until Managed Better Auth is provisioned
 -- and cross-tenant authorization has been tested with a non-owner DB role.
 alter table public.business_organizations enable row level security;
+alter table public.business_organizations enable row level security;
+alter table public.business_organization_members enable row level security;
 alter table public.business_organization_members enable row level security;
 alter table public.merchant_verification_cases enable row level security;
+alter table public.merchant_verification_cases enable row level security;
+alter table public.merchant_verification_evidence enable row level security;
 alter table public.merchant_verification_evidence enable row level security;
 alter table public.supplier_catalogue_items enable row level security;
+alter table public.supplier_catalogue_items enable row level security;
+alter table public.procurement_requests enable row level security;
 alter table public.procurement_requests enable row level security;
 alter table public.procurement_request_items enable row level security;
+alter table public.procurement_request_items enable row level security;
+alter table public.procurement_invitations enable row level security;
 alter table public.procurement_invitations enable row level security;
 alter table public.supplier_quotes enable row level security;
+alter table public.supplier_quotes enable row level security;
 alter table public.supplier_quote_items enable row level security;
+alter table public.supplier_quote_items enable row level security;
+alter table public.business_audit_events enable row level security;
 alter table public.business_audit_events enable row level security;
 
 -- Default PostgreSQL privileges on newly created tables allow the owner.

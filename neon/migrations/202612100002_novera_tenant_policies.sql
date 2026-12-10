@@ -36,11 +36,6 @@ create policy novera_members_insert on public.business_organization_members
 for insert with check (
   user_id = public.novera_current_user_id()
   and role = 'owner'
-  and exists (
-    select 1 from public.business_organizations o
-    where o.id = business_organization_members.organization_id
-      and o.owner_user_id = public.novera_current_user_id()
-  )
 );
 
 -- Child records are visible only to a member of the parent organisation.

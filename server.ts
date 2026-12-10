@@ -389,20 +389,24 @@ async function handleChatProxy(req: Request, res: Response) {
   }
 }
 
-type AuthenticatedUser = { id: string; email: string; name?: string };
+type AuthenticatedUser = { id: string; email?: string; name?: string };
+let neonJwks: ReturnType<typeof import('jose').createRemoteJWKSet> | null = null;
 async function getAuthenticatedUser(req: Request): Promise<AuthenticatedUser | null> {
-  const authUrl = process.env.NEON_AUTH_URL || process.env.VITE_NEON_AUTH_URL;
-  const cookie = req.headers.cookie;
-  if (!authUrl || !cookie) return null;
+  const header = req.headers.authorization || '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
+  const issuer = process.env.NEON_AUTH_BASE_URL;
+  if (!match || !jwksUrl || !issuer) return null;
   try {
-    const response = await fetch(`${authUrl.replace(/\/$/, '')}/get-session`, {
-      headers: { cookie, accept: 'application/json' },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return null;
-    const payload = await response.json() as { user?: { id?: string; email?: string; name?: string } };
-    if (!payload.user?.id || !payload.user.email) return null;
-    return { id: payload.user.id, email: payload.user.email, name: payload.user.name };
+    const { createRemoteJWKSet, jwtVerify } = await import('jose');
+    if (!neonJwks) neonJwks = createRemoteJWKSet(new URL(jwksUrl));
+    const { payload } = await jwtVerify(match[1], neonJwks, { issuer: new URL(issuer).origin });
+    if (typeof payload.sub !== 'string' || !payload.sub) return null;
+    return {
+      id: payload.sub,
+      email: typeof payload.email === 'string' ? payload.email : undefined,
+      name: typeof payload.name === 'string' ? payload.name : undefined,
+    };
   } catch { return null; }
 }
 

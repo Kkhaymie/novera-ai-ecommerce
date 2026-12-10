@@ -28,7 +28,10 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
     try {
       const token = await getNeonBearerToken();
       const response = await fetch('/api/business/organizations',{headers:{Authorization:`Bearer ${token}`}});
-      const data = await response.json();
+      const responseText = await response.text();
+      let data: any;
+      try { data = JSON.parse(responseText); }
+      catch { throw new Error(`Business service returned a non-JSON response (HTTP ${response.status}). The Preview API deployment may still be updating.`); }
       if (response.status === 401) { navigate('/auth'); return; }
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load your business organisations.');
       setOrganizations(data.organizations || []);
@@ -40,14 +43,15 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setSuccess('');
     try {
-      const authResult = await getNeonAuth().getSession();
-      const token = authResult.data?.session?.token;
-      if (!token) { navigate('/auth'); return; }
+      const token = await getNeonBearerToken();
       const response = await fetch('/api/business/organizations',{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},
         body:JSON.stringify({businessName,legalName,organizationType,countryCode,operatingRegions:regions.split(',').map(v=>v.trim()).filter(Boolean)})
       });
-      const data = await response.json();
+      const responseText = await response.text();
+      let data: any;
+      try { data = JSON.parse(responseText); }
+      catch { throw new Error(`Business service returned a non-JSON response (HTTP ${response.status}). The Preview API deployment may still be updating.`); }
       if (response.status === 401) { navigate('/auth'); return; }
       if (!response.ok || !data.ok) throw new Error(data.error || 'Business registration could not be completed.');
       setOrganizations(prev => [data.organization,...prev]);

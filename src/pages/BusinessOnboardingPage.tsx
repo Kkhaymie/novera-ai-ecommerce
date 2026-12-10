@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Loader2, ShieldCheck, Store } from 'lucide-react';
+import { getNeonBearerToken } from '../lib/neon-auth';
 
 type Organization = {
   id: string; name: string; legal_name?: string | null; organization_type: 'buyer'|'supplier'|'both';
@@ -25,9 +26,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const load = async () => {
     setLoading(true); setError('');
     try {
-      const authResult = await getNeonAuth().getSession();
-      const token = authResult.data?.session?.token;
-      if (!token) { navigate('/auth'); return; }
+      const token = await getNeonBearerToken();
       const response = await fetch('/api/business/organizations',{headers:{Authorization:`Bearer ${token}`}});
       const data = await response.json();
       if (response.status === 401) { navigate('/auth'); return; }

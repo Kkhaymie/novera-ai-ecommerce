@@ -39,7 +39,7 @@ if (!apply) {
   console.log('Tables planned:', requiredTables.length, '+ migration journal');
   process.exit(0);
 }
-if (!expectedHost || !/^[a-z0-9.-]+\\.neon\\.tech$/i.test(expectedHost)) {
+if (!expectedHost || !/^[a-z0-9.-]+\.neon\.tech$/i.test(expectedHost)) {
   throw new Error('Pass the exact preview host with --expected-host=HOST.');
 }
 if (!process.env.DATABASE_URL) {

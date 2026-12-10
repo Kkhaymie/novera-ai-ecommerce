@@ -48,4 +48,16 @@ with check (exists (select 1 from public.business_organization_members m where m
 -- Request, quote and evidence records are deliberately not writable through
 -- this initial onboarding API. They remain deny-by-default until their own
 -- role-specific workflows are implemented and tested.
+-- Audit events: members may append audit entries for their own organisation.
+drop policy if exists novera_audit_insert_member on public.business_audit_events;
+create policy novera_audit_insert_member on public.business_audit_events
+for insert with check (
+  actor_user_id = public.novera_current_user_id()
+  and exists (
+    select 1 from public.business_organization_members m
+    where m.organization_id = business_audit_events.organization_id
+      and m.user_id = public.novera_current_user_id()
+  )
+);
+
 commit;

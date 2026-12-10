@@ -22,7 +22,7 @@ import {
 } from './pages/CommercePages';
 import { InfoPolicyPage } from './pages/InfoPolicyPages';
 import { CheckoutPage } from './pages/CheckoutPage';
-import { BusinessPage } from './pages/BusinessPage';
+import { BusinessOnboardingPage } from './pages/BusinessOnboardingPage';
 import { OperationsConsolePage } from './pages/OperationsConsolePage';
 import { AuthPage } from './pages/AuthPage';
 
@@ -39,7 +39,7 @@ function RouterView() {
   }
   if (currentPath === '/ai-assistant') return <AIAssistantPage />;
   if (currentPath === '/checkout') return <CheckoutPage />;
-  if (currentPath === '/business') return <BusinessPage />;
+  if (currentPath === '/business') return <BusinessOnboardingPage navigate={navigate} />;
   if (currentPath === '/business/operations') return <OperationsConsolePage />;
   if (currentPath === '/cart') return <CartPage />;
   if (currentPath === '/wishlist') return <WishlistPage />;

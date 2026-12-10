@@ -395,7 +395,7 @@ async function getAuthenticatedUser(req: Request): Promise<AuthenticatedUser | n
   const cookie = req.headers.cookie;
   if (!authUrl || !cookie) return null;
   try {
-    const response = await fetch(`${authUrl.replace(/\\/$/, '')}/get-session`, {
+    const response = await fetch(`${authUrl.replace(/\/$/, '')}/get-session`, {
       headers: { cookie, accept: 'application/json' },
       signal: AbortSignal.timeout(8000),
     });
@@ -473,7 +473,10 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '32kb' }));
 
-  app.get('/api/business/organizations', handleBusinessOrganizations);\n  app.post('/api/business/organizations', handleBusinessOrganizations);\n\n  app.post('/api/chat', handleChatProxy);
+  app.get('/api/business/organizations', handleBusinessOrganizations);
+  app.post('/api/business/organizations', handleBusinessOrganizations);
+
+  app.post('/api/chat', handleChatProxy);
   app.post('/api/novera-ai', handleChatProxy);
 
   app.get('/api/catalogue/status', (_req: Request, res: Response) => {

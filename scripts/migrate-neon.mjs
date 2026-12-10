@@ -86,9 +86,12 @@ try {
     await client.query(sql);
   }
   const result = await client.query(
-    `select tablename, rowsecurity, forcerowsecurity
-       from pg_tables where schemaname = 'public'
-         and tablename = any($1::text[]) order by tablename`,
+    `select cls.relname as tablename, cls.relrowsecurity as rowsecurity,
+            cls.relforcerowsecurity as forcerowsecurity
+       from pg_class cls
+       join pg_namespace nsp on nsp.oid = cls.relnamespace
+      where nsp.nspname = 'public' and cls.relkind in ('r','p')
+        and cls.relname = any($1::text[]) order by cls.relname`,
     [requiredTables]
   );
   if (result.rows.length !== requiredTables.length ||

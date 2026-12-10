@@ -389,11 +389,91 @@ async function handleChatProxy(req: Request, res: Response) {
   }
 }
 
+type AuthenticatedUser = { id: string; email: string; name?: string };
+async function getAuthenticatedUser(req: Request): Promise<AuthenticatedUser | null> {
+  const authUrl = process.env.NEON_AUTH_URL || process.env.VITE_NEON_AUTH_URL;
+  const cookie = req.headers.cookie;
+  if (!authUrl || !cookie) return null;
+  try {
+    const response = await fetch(`${authUrl.replace(/\\/$/, '')}/get-session`, {
+      headers: { cookie, accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json() as { user?: { id?: string; email?: string; name?: string } };
+    if (!payload.user?.id || !payload.user.email) return null;
+    return { id: payload.user.id, email: payload.user.email, name: payload.user.name };
+  } catch { return null; }
+}
+
+function requireDatabase() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error('Preview DATABASE_URL is not configured.');
+  return connectionString;
+}
+
+async function handleBusinessOrganizations(req: Request, res: Response) {
+  const user = await getAuthenticatedUser(req);
+  if (!user) return res.status(401).json({ ok: false, error: 'Please sign in before accessing business onboarding.' });
+  const { Pool } = await import('pg');
+  const pool = new Pool({ connectionString: requireDatabase(), max: 3, ssl: { rejectUnauthorized: false } });
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query("select set_config('app.user_id', $1, true)", [user.id]);
+    if (req.method === 'GET') {
+      const result = await client.query(
+        `select o.id, o.name, o.legal_name, o.organization_type, o.country_code, o.operating_regions, o.status, o.created_at, m.role
+         from public.business_organizations o
+         join public.business_organization_members m on m.organization_id = o.id
+         where m.user_id = $1 order by o.created_at desc`,
+        [user.id],
+      );
+      await client.query('commit');
+      return res.json({ ok: true, organizations: result.rows });
+    }
+    const body = req.body || {};
+    const name = typeof body.businessName === 'string' ? body.businessName.trim() : '';
+    const countryCode = typeof body.countryCode === 'string' ? body.countryCode.trim().toUpperCase() : '';
+    const organizationType = body.organizationType;
+    const legalName = typeof body.legalName === 'string' ? body.legalName.trim() : null;
+    const regions = Array.isArray(body.operatingRegions) ? body.operatingRegions.filter((v: unknown) => typeof v === 'string').slice(0, 20) : [];
+    if (name.length < 2 || name.length > 160 || !/^[A-Z]{2}$/.test(countryCode) || !['buyer','supplier','both'].includes(organizationType)) {
+      await client.query('rollback');
+      return res.status(400).json({ ok: false, error: 'Provide a business name, valid two-letter country code and buyer/supplier business type.' });
+    }
+    const inserted = await client.query(
+      `insert into public.business_organizations(owner_user_id,name,legal_name,organization_type,country_code,operating_regions)
+       values ($1,$2,$3,$4,$5,$6) returning id,name,legal_name,organization_type,country_code,operating_regions,status,created_at`,
+      [user.id,name,legalName,organizationType,countryCode,regions],
+    );
+    const organization = inserted.rows[0];
+    await client.query(
+      `insert into public.business_organization_members(organization_id,user_id,role) values ($1,$2,'owner')`,
+      [organization.id,user.id],
+    );
+    await client.query(
+      `insert into public.business_audit_events(organization_id,actor_user_id,event_type,entity_type,entity_id,event_data)
+       values ($1,$2,'organization.created','business_organization',$1,$3::jsonb)`,
+      [organization.id,user.id,JSON.stringify({ organizationType, countryCode })],
+    );
+    await client.query('commit');
+    return res.status(201).json({ ok: true, organization: { ...organization, role: 'owner' } });
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    console.error('[Novera business API]', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(500).json({ ok: false, error: 'Could not save the business profile. Please try again.' });
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '32kb' }));
 
-  app.post('/api/chat', handleChatProxy);
+  app.get('/api/business/organizations', handleBusinessOrganizations);\n  app.post('/api/business/organizations', handleBusinessOrganizations);\n\n  app.post('/api/chat', handleChatProxy);
   app.post('/api/novera-ai', handleChatProxy);
 
   app.get('/api/catalogue/status', (_req: Request, res: Response) => {

@@ -206,27 +206,27 @@ create index if not exists idx_business_audit_org_created on public.business_aud
 -- No policies are created until Managed Better Auth is provisioned
 -- and cross-tenant authorization has been tested with a non-owner DB role.
 alter table public.business_organizations enable row level security;
-alter table public.business_organizations enable row level security;
+alter table public.business_organizations force row level security;
 alter table public.business_organization_members enable row level security;
-alter table public.business_organization_members enable row level security;
+alter table public.business_organization_members force row level security;
 alter table public.merchant_verification_cases enable row level security;
-alter table public.merchant_verification_cases enable row level security;
+alter table public.merchant_verification_cases force row level security;
 alter table public.merchant_verification_evidence enable row level security;
-alter table public.merchant_verification_evidence enable row level security;
+alter table public.merchant_verification_evidence force row level security;
 alter table public.supplier_catalogue_items enable row level security;
-alter table public.supplier_catalogue_items enable row level security;
+alter table public.supplier_catalogue_items force row level security;
 alter table public.procurement_requests enable row level security;
-alter table public.procurement_requests enable row level security;
+alter table public.procurement_requests force row level security;
 alter table public.procurement_request_items enable row level security;
-alter table public.procurement_request_items enable row level security;
+alter table public.procurement_request_items force row level security;
 alter table public.procurement_invitations enable row level security;
-alter table public.procurement_invitations enable row level security;
+alter table public.procurement_invitations force row level security;
 alter table public.supplier_quotes enable row level security;
-alter table public.supplier_quotes enable row level security;
+alter table public.supplier_quotes force row level security;
 alter table public.supplier_quote_items enable row level security;
-alter table public.supplier_quote_items enable row level security;
+alter table public.supplier_quote_items force row level security;
 alter table public.business_audit_events enable row level security;
-alter table public.business_audit_events enable row level security;
+alter table public.business_audit_events force row level security;
 
 -- Default PostgreSQL privileges on newly created tables allow the owner.
 -- Explicitly revoke any other previously-granted PUBLIC privileges.

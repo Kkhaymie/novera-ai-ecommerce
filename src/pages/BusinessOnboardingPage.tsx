@@ -25,7 +25,10 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const load = async () => {
     setLoading(true); setError('');
     try {
-      const response = await fetch('/api/business/organizations',{credentials:'include'});
+      const authResult = await getNeonAuth().getSession();
+      const token = authResult.data?.session?.token;
+      if (!token) { navigate('/auth'); return; }
+      const response = await fetch('/api/business/organizations',{headers:{Authorization:`Bearer ${token}`}});
       const data = await response.json();
       if (response.status === 401) { navigate('/auth'); return; }
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load your business organisations.');
@@ -38,8 +41,11 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setSuccess('');
     try {
+      const authResult = await getNeonAuth().getSession();
+      const token = authResult.data?.session?.token;
+      if (!token) { navigate('/auth'); return; }
       const response = await fetch('/api/business/organizations',{
-        method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},
+        method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},
         body:JSON.stringify({businessName,legalName,organizationType,countryCode,operatingRegions:regions.split(',').map(v=>v.trim()).filter(Boolean)})
       });
       const data = await response.json();

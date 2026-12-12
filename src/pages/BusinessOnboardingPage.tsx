@@ -15,6 +15,102 @@ const countries = getCountryData()
 const countryNameForCode = (code: string) =>
   countries.find(([countryCode]) => countryCode === code)?.[1] ?? code;
 
+function CountryCombobox({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState<string | null>(null);
+  const selectedName = countryNameForCode(value);
+  const filteredCountries = countries.filter(([code, name]) =>
+    `${name} ${code}`.toLowerCase().includes((query ?? '').trim().toLowerCase())
+  );
+
+  const chooseCountry = (code: string) => {
+    onChange(code);
+    setQuery(null);
+    setOpen(false);
+  };
+
+  return (
+    <div
+      className="relative text-xs font-semibold text-[#CBD5E1]"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setOpen(false);
+          setQuery(null);
+        }
+      }}
+    >
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        required
+        autoComplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={`${id}-options`}
+        value={query !== null ? query : selectedName}
+        onFocus={event => {
+          setQuery('');
+          setOpen(true);
+          event.currentTarget.select();
+        }}
+        onChange={event => {
+          setQuery(event.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            setQuery(null);
+            setOpen(false);
+          } else if (event.key === 'Enter' && open && filteredCountries.length > 0) {
+            event.preventDefault();
+            chooseCountry(filteredCountries[0][0]);
+          }
+        }}
+        className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"
+        placeholder="Search all countries…"
+      />
+      <p className="mt-1 text-[11px] font-normal text-[#94A3B8]">
+        Selected: {selectedName} ({value})
+      </p>
+      {open && (
+        <div
+          id={`${id}-options`}
+          role="listbox"
+          aria-label={label}
+          className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-[#475569] bg-[#101828] p-1 shadow-2xl"
+        >
+          {filteredCountries.length > 0 ? filteredCountries.map(([code, name]) => (
+            <button
+              key={code}
+              type="button"
+              role="option"
+              aria-selected={code === value}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => chooseCountry(code)}
+              className={`w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-[#087F5B]/30 ${code === value ? 'bg-[#087F5B]/20 text-[#C8F75A]' : 'text-white'}`}
+            >
+              {name} ({code}) {code === value ? '✓' : ''}
+            </button>
+          )) : (
+            <p className="px-3 py-3 text-sm font-normal text-[#94A3B8]">No matching country. Try another search.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) => void }) {
   const [organizations,setOrganizations] = useState<Organization[]>([]);
   const [businessName,setBusinessName] = useState('ANEMMA PHARMACY');
@@ -76,60 +172,25 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
         <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">Set up your business organisation</h1>
         <p className="mt-3 max-w-2xl text-sm leading-7 text-[#CBD5E1]">Your Novera login identifies you. Your organisation profile establishes the business you represent. The account creating an organisation becomes its Owner.</p>
         <div className="mt-5 flex items-start gap-3 rounded-xl border border-[#087F5B]/40 bg-[#087F5B]/10 p-4 text-sm text-[#C8F75A]"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0"/>Organisation records are stored in the Novera Preview database and scoped to your authenticated account.</div>
-        <datalist id="novera-global-country-options">
-          {countries.map(([code,name])=><option key={code} value={name} label={code}/>)}
-        </datalist>
         <form onSubmit={submit} className="mt-8 grid gap-5 sm:grid-cols-2">
           <label className="text-xs font-semibold text-[#CBD5E1]">Business / trading name *<input required minLength={2} maxLength={160} value={businessName} onChange={e=>setBusinessName(e.target.value)} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white" placeholder="Your business name"/></label>
           <label className="text-xs font-semibold text-[#CBD5E1]">Registered legal name (optional)<input value={legalName} onChange={e=>setLegalName(e.target.value)} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white" placeholder="Legal entity name"/></label>
           <label className="text-xs font-semibold text-[#CBD5E1]">How will you use Novera? *<select value={organizationType} onChange={e=>setOrganizationType(e.target.value as 'buyer'|'supplier'|'both')} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"><option value="buyer">Buyer – source products</option><option value="supplier">Supplier – list products</option><option value="both">Both buyer and supplier</option></select></label>
-          <div className="text-xs font-semibold text-[#CBD5E1]">
-            <label htmlFor="registration-country">Country of legal registration *</label>
-            <input
-              id="registration-country"
-              list="novera-global-country-options"
-              required
-              autoComplete="off"
-              aria-label="Search all countries for legal registration"
-              value={registrationSearch}
-              onChange={e=>{
-                const value=e.target.value;
-                setRegistrationSearch(value);
-                const match=countries.find(([,name])=>name.toLowerCase()===value.trim().toLowerCase());
-                if(match) setRegistrationCountryCode(match[0]);
-              }}
-              onFocus={e=>e.currentTarget.select()}
-              onBlur={()=>setRegistrationSearch(countryNameForCode(registrationCountryCode))}
-              className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"
-              placeholder="Search all countries…"
-            />
-            <span className="mt-1 block text-[11px] font-normal text-[#94A3B8]">Selected country: {countryNameForCode(registrationCountryCode)} ({registrationCountryCode})</span>
-          </div>
-          <div className="text-xs font-semibold text-[#CBD5E1]">
-            <label htmlFor="primary-operating-country">Primary operating country *</label>
-            <input
-              id="primary-operating-country"
-              list="novera-global-country-options"
-              required
-              autoComplete="off"
-              aria-label="Search all countries for primary operating country"
-              value={primarySearch}
-              onChange={e=>{
-                const value=e.target.value;
-                setPrimarySearch(value);
-                const match=countries.find(([,name])=>name.toLowerCase()===value.trim().toLowerCase());
-                if(match) {
-                  setPrimaryOperatingCountryCode(match[0]);
-                  setOperatingCountryCodes(current=>current.filter(code=>code!==match[0]));
-                }
-              }}
-              onFocus={e=>e.currentTarget.select()}
-              onBlur={()=>setPrimarySearch(countryNameForCode(primaryOperatingCountryCode))}
-              className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"
-              placeholder="Search all countries…"
-            />
-            <span className="mt-1 block text-[11px] font-normal text-[#94A3B8]">Selected country: {countryNameForCode(primaryOperatingCountryCode)} ({primaryOperatingCountryCode})</span>
-          </div>
+          <CountryCombobox
+            id="registration-country"
+            label="Country of legal registration *"
+            value={registrationCountryCode}
+            onChange={setRegistrationCountryCode}
+          />
+          <CountryCombobox
+            id="primary-operating-country"
+            label="Primary operating country *"
+            value={primaryOperatingCountryCode}
+            onChange={code => {
+              setPrimaryOperatingCountryCode(code);
+              setOperatingCountryCodes(current => current.filter(existing => existing !== code));
+            }}
+          />
           <div className="text-xs font-semibold text-[#CBD5E1] sm:col-span-2">
             <label htmlFor="other-operating-markets">Other operating countries and markets</label>
             <input value={marketsSearch} onChange={e=>setMarketsSearch(e.target.value)} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search countries to add…"/>

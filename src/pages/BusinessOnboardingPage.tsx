@@ -34,8 +34,8 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const [registrationCountryCode,setRegistrationCountryCode] = useState('NG');
   const [primaryOperatingCountryCode,setPrimaryOperatingCountryCode] = useState('NG');
   const [operatingCountryCodes,setOperatingCountryCodes] = useState<string[]>([]);
-  const [registrationSearch,setRegistrationSearch] = useState('Nigeria');
-  const [primarySearch,setPrimarySearch] = useState('Nigeria');
+  const [registrationSearch,setRegistrationSearch] = useState('');
+  const [primarySearch,setPrimarySearch] = useState('');
   const [marketsSearch,setMarketsSearch] = useState('');
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
@@ -95,7 +95,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
             <label htmlFor="registration-country">Country of legal registration *</label>
             <input aria-label="Search legal registration countries" value={registrationSearch} onChange={e=>setRegistrationSearch(e.target.value)} onFocus={e=>e.currentTarget.select()} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
             <p className="mt-2 text-xs font-medium text-[#C8F75A]">Selected: {countryNameForCode(registrationCountryCode)} ({registrationCountryCode})</p>
-            <select id="registration-country" required value={registrationCountryCode} onChange={e=>{setRegistrationCountryCode(e.target.value);setRegistrationSearch(countryNameForCode(e.target.value));}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
+            <select id="registration-country" required value={registrationCountryCode} onChange={e=>{setRegistrationCountryCode(e.target.value);setRegistrationSearch('');}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
               {filterCountries(registrationSearch, registrationCountryCode).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </div>
@@ -103,7 +103,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
             <label htmlFor="primary-operating-country">Primary operating country *</label>
             <input aria-label="Search primary operating countries" value={primarySearch} onChange={e=>setPrimarySearch(e.target.value)} onFocus={e=>e.currentTarget.select()} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
             <p className="mt-2 text-xs font-medium text-[#C8F75A]">Selected: {countryNameForCode(primaryOperatingCountryCode)} ({primaryOperatingCountryCode})</p>
-            <select id="primary-operating-country" required value={primaryOperatingCountryCode} onChange={e=>{setPrimaryOperatingCountryCode(e.target.value);setPrimarySearch(countryNameForCode(e.target.value));setOperatingCountryCodes(current=>current.filter(code=>code!==e.target.value));}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
+            <select id="primary-operating-country" required value={primaryOperatingCountryCode} onChange={e=>{setPrimaryOperatingCountryCode(e.target.value);setPrimarySearch('');setOperatingCountryCodes(current=>current.filter(code=>code!==e.target.value));}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
               {filterCountries(primarySearch, primaryOperatingCountryCode).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </div>

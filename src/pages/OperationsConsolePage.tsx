@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { BuyingApprovalQueue } from '../components/BuyingApprovalQueue';
 import { VerificationQueue } from '../components/VerificationQueue';
 import {
   Activity, AlertTriangle, ArrowUpRight, BadgeCheck, Building2, ClipboardList,
@@ -19,7 +20,7 @@ const nav: { id: Section; label: string; icon: React.ElementType; count?: string
 
 const sectionCopy: Record<Section, { eyebrow: string; title: string; description: string }> = {
   overview: { eyebrow: 'OPERATIONS OVERVIEW', title: 'Good operations start with visibility.', description: 'A single place to review merchant onboarding, evidence checks, product listings and business procurement activity.' },
-  merchants: { eyebrow: 'MERCHANT MANAGEMENT', title: 'Merchant applications', description: 'Review buyer and supplier organisation applications before enabling commercial activity.' },
+  merchants: { eyebrow: 'MERCHANT MANAGEMENT', title: 'Merchant applications', description: 'Review verified buyer organisations and approve buying access.' },
   verification: { eyebrow: 'TRUST & SAFETY', title: 'Verification queue', description: 'Review organisation requests and record a decision that the owner can see.' },
   catalogue: { eyebrow: 'CATALOGUE GOVERNANCE', title: 'Product catalogue', description: 'Review supplier listings, product details, availability claims and supporting evidence.' },
   procurement: { eyebrow: 'BUSINESS PROCUREMENT', title: 'Procurement & RFQs', description: 'Monitor sourcing requests, supplier invitations, quotations and buyer decisions.' },
@@ -44,7 +45,7 @@ function EmptyState({ title, description }: { title: string; description: string
 }
 
 export function OperationsConsolePage() {
-  const [section, setSection] = useState<Section>(() => window.location.hash === '#verification' ? 'verification' : 'overview');
+  const [section, setSection] = useState<Section>(() => window.location.hash === '#verification' ? 'verification' : window.location.hash === '#merchants' ? 'merchants' : 'overview');
   const [query, setQuery] = useState('');
   const [period, setPeriod] = useState('30 days');
   const copy = sectionCopy[section];
@@ -65,7 +66,7 @@ export function OperationsConsolePage() {
         <nav className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
           {filteredNav.map(item => <button key={item.id} onClick={() => setSection(item.id)} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-left text-xs font-semibold transition ${section === item.id ? 'bg-[#087F5B]/20 text-[#C8F75A] ring-1 ring-inset ring-[#087F5B]/40' : 'text-[#94A3B8] hover:bg-white/5 hover:text-white'}`}><item.icon className="h-4 w-4 shrink-0" />{item.label}</button>)}
         </nav>
-        <div className="mt-7 rounded-xl border border-[#334155] bg-[#101828] p-4"><div className="flex items-center gap-2 text-xs font-bold text-white"><ShieldCheck className="h-4 w-4 text-[#C8F75A]" /> Access control</div><p className="mt-2 text-[11px] leading-5 text-[#94A3B8]">The verification queue requires a signed-in account with reviewer access.</p></div>
+        <div className="mt-7 rounded-xl border border-[#334155] bg-[#101828] p-4"><div className="flex items-center gap-2 text-xs font-bold text-white"><ShieldCheck className="h-4 w-4 text-[#C8F75A]" /> Access control</div><p className="mt-2 text-[11px] leading-5 text-[#94A3B8]">Verification and buying approval require a signed-in reviewer account.</p></div>
       </aside>
 
       <main className="min-w-0 p-4 sm:p-6 lg:p-9">
@@ -86,7 +87,7 @@ export function OperationsConsolePage() {
             <div className="rounded-2xl border border-white/10 bg-[#101828] p-5"><div className="mb-5 flex items-center justify-between"><div><h2 className="text-sm font-bold">Operational work queues</h2><p className="mt-1 text-xs text-[#64748B]">Live queue status will appear here after integration.</p></div><Activity className="h-5 w-5 text-[#C8F75A]" /></div><EmptyState title="Merchant verification" description="Open Verification queue to review requests awaiting a decision." /></div>
             <div className="rounded-2xl border border-white/10 bg-[#101828] p-5"><h2 className="text-sm font-bold">Control principles</h2><div className="mt-5 space-y-4">{[{icon:Users,title:'Role separation',text:'Merchants cannot approve their own verification.'},{icon:BadgeCheck,title:'Evidence before trust',text:'Verification badges require documented review.'},{icon:Activity,title:'Auditable decisions',text:'Approvals and changes retain actor and timestamp.'},{icon:Wallet,title:'Commercial transparency',text:'Quotes disclose currency, fees, delivery and exclusions.'}].map(({icon:Icon,title,text})=><div key={title} className="flex gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#087F5B]/15 text-[#C8F75A]"><Icon className="h-4 w-4" /></div><div><p className="text-xs font-bold">{title}</p><p className="mt-1 text-[11px] leading-5 text-[#94A3B8]">{text}</p></div></div>)}</div></div>
           </div>
-        </> : section === 'verification' ? <VerificationQueue /> : <EmptyState title={`${copy.title} will appear here`} description="This section does not yet have a connected workflow." />}
+        </> : section === 'verification' ? <VerificationQueue /> : section === 'merchants' ? <BuyingApprovalQueue /> : <EmptyState title={`${copy.title} will appear here`} description="This section does not yet have a connected workflow." />}
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#1E293B] pt-5 text-[11px] text-[#64748B]"><span>Novera Commerce · Operations prototype</span><span>Preview branch only · No production changes</span></div>
       </main>
     </div>

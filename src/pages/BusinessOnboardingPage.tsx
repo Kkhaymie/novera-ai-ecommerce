@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Loader2, ShieldCheck, Store } from 'lucide-react';
+import { BuyerRequests } from '../components/BuyerRequests';
 import { getNeonBearerToken } from '../lib/neon-auth';
 import { requestVerification, type VerificationCase } from '../lib/business-verification';
 import { getData as getCountryData } from 'country-list';
@@ -208,6 +209,8 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
     finally { setSaving(false); }
   };
 
+  const buyerOrganisations = organizations.filter(org => org.role === 'owner' && org.organization_type !== 'supplier');
+
   return <main className="min-h-[75vh] bg-[#0B0F17] px-4 py-12 text-white sm:py-16">
     <div className="mx-auto max-w-5xl">
       <div className="rounded-3xl border border-white/10 bg-[#101828] p-6 sm:p-10">
@@ -282,6 +285,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
         {verificationError && <p role="alert" className="mt-4 text-sm text-rose-200">{verificationError}</p>}
         <div className="mt-5 flex items-center gap-2 text-xs text-[#94A3B8]"><CheckCircle2 className="h-4 w-4 text-[#C8F75A]"/>Merchant verification and commercial permissions are separate approval steps.</div>
       </section>
+      {buyerOrganisations.length > 0 && <BuyerRequests organisations={buyerOrganisations} countries={countries} />}
     </div>
   </main>;
 }

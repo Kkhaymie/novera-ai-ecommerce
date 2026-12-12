@@ -36,3 +36,7 @@ export function getPool() {
   return pool;
 }
 
+
+export function reviewerAllowed(subject: string) {
+  return (process.env.NOVERA_PREVIEW_REVIEWER_IDS || '').split(',').map(id => id.trim()).includes(subject);
+}

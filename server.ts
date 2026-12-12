@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import verification from './api/business/verification.js';
+import procurement from './api/business/procurement.js';
 
 dotenv.config();
 
@@ -482,6 +483,8 @@ async function startServer() {
   app.post('/api/business/organizations', handleBusinessOrganizations);
   app.get('/api/business/verification', verification);
   app.post('/api/business/verification', verification);
+  app.get('/api/business/procurement', procurement);
+  app.post('/api/business/procurement', procurement);
 
   app.post('/api/chat', handleChatProxy);
   app.post('/api/novera-ai', handleChatProxy);

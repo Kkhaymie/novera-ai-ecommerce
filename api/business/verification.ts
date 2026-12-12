@@ -1,10 +1,6 @@
-import { authenticatedUser, getPool, json, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
+import { authenticatedUser, getPool, json, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-
-function reviewerAllowed(subject: string) {
-  return (process.env.NOVERA_PREVIEW_REVIEWER_IDS || '').split(',').map(id => id.trim()).includes(subject);
-}
 
 export default async function verification(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');

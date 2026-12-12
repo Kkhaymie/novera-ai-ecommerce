@@ -12,6 +12,20 @@ const countries = getCountryData()
   .map(({ code, name }) => [code.toUpperCase(), name] as [string, string])
   .sort((a, b) => a[1].localeCompare(b[1]));
 
+const countryNameForCode = (code: string) =>
+  countries.find(([countryCode]) => countryCode === code)?.[1] ?? code;
+
+const filterCountries = (query: string, selectedCode: string) => {
+  const normalized = query.trim().toLowerCase();
+  const matches = countries.filter(([code, name]) =>
+    `${name} ${code}`.toLowerCase().includes(normalized)
+  );
+  const selected = countries.find(([code]) => code === selectedCode);
+  return selected && !matches.some(([code]) => code === selectedCode)
+    ? [selected, ...matches]
+    : matches;
+};
+
 export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) => void }) {
   const [organizations,setOrganizations] = useState<Organization[]>([]);
   const [businessName,setBusinessName] = useState('');
@@ -20,8 +34,8 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const [registrationCountryCode,setRegistrationCountryCode] = useState('NG');
   const [primaryOperatingCountryCode,setPrimaryOperatingCountryCode] = useState('NG');
   const [operatingCountryCodes,setOperatingCountryCodes] = useState<string[]>([]);
-  const [registrationSearch,setRegistrationSearch] = useState('');
-  const [primarySearch,setPrimarySearch] = useState('');
+  const [registrationSearch,setRegistrationSearch] = useState('Nigeria');
+  const [primarySearch,setPrimarySearch] = useState('Nigeria');
   const [marketsSearch,setMarketsSearch] = useState('');
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
@@ -79,16 +93,18 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
           <label className="text-xs font-semibold text-[#CBD5E1]">How will you use Novera? *<select value={organizationType} onChange={e=>setOrganizationType(e.target.value as 'buyer'|'supplier'|'both')} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"><option value="buyer">Buyer – source products</option><option value="supplier">Supplier – list products</option><option value="both">Both buyer and supplier</option></select></label>
           <div className="text-xs font-semibold text-[#CBD5E1]">
             <label htmlFor="registration-country">Country of legal registration *</label>
-            <input value={registrationSearch} onChange={e=>setRegistrationSearch(e.target.value)} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
-            <select id="registration-country" required value={registrationCountryCode} onChange={e=>setRegistrationCountryCode(e.target.value)} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
-              {countries.filter(([code,name])=>`${name} ${code}`.toLowerCase().includes(registrationSearch.toLowerCase())).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
+            <input aria-label="Search legal registration countries" value={registrationSearch} onChange={e=>setRegistrationSearch(e.target.value)} onFocus={e=>e.currentTarget.select()} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
+            <p className="mt-2 text-xs font-medium text-[#C8F75A]">Selected: {countryNameForCode(registrationCountryCode)} ({registrationCountryCode})</p>
+            <select id="registration-country" required value={registrationCountryCode} onChange={e=>{setRegistrationCountryCode(e.target.value);setRegistrationSearch(countryNameForCode(e.target.value));}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
+              {filterCountries(registrationSearch, registrationCountryCode).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </div>
           <div className="text-xs font-semibold text-[#CBD5E1]">
             <label htmlFor="primary-operating-country">Primary operating country *</label>
-            <input value={primarySearch} onChange={e=>setPrimarySearch(e.target.value)} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
-            <select id="primary-operating-country" required value={primaryOperatingCountryCode} onChange={e=>{setPrimaryOperatingCountryCode(e.target.value);setOperatingCountryCodes(current=>current.filter(code=>code!==e.target.value));}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
-              {countries.filter(([code,name])=>`${name} ${code}`.toLowerCase().includes(primarySearch.toLowerCase())).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
+            <input aria-label="Search primary operating countries" value={primarySearch} onChange={e=>setPrimarySearch(e.target.value)} onFocus={e=>e.currentTarget.select()} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
+            <p className="mt-2 text-xs font-medium text-[#C8F75A]">Selected: {countryNameForCode(primaryOperatingCountryCode)} ({primaryOperatingCountryCode})</p>
+            <select id="primary-operating-country" required value={primaryOperatingCountryCode} onChange={e=>{setPrimaryOperatingCountryCode(e.target.value);setPrimarySearch(countryNameForCode(e.target.value));setOperatingCountryCodes(current=>current.filter(code=>code!==e.target.value));}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
+              {filterCountries(primarySearch, primaryOperatingCountryCode).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </div>
           <div className="text-xs font-semibold text-[#CBD5E1] sm:col-span-2">

@@ -113,8 +113,8 @@ function CountryCombobox({
 
 export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) => void }) {
   const [organizations,setOrganizations] = useState<Organization[]>([]);
-  const [businessName,setBusinessName] = useState('ANEMMA PHARMACY');
-  const [legalName,setLegalName] = useState('ANEMMA PHARMACEUTICAL LTD');
+  const [businessName,setBusinessName] = useState('');
+  const [legalName,setLegalName] = useState('');
   const [organizationType,setOrganizationType] = useState<'buyer'|'supplier'|'both'>('buyer');
   const [registrationCountryCode,setRegistrationCountryCode] = useState('NG');
   const [primaryOperatingCountryCode,setPrimaryOperatingCountryCode] = useState('NG');

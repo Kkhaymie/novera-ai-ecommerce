@@ -1,11 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Loader2, ShieldCheck, Store } from 'lucide-react';
 import { getNeonBearerToken } from '../lib/neon-auth';
+import { requestVerification, type VerificationCase } from '../lib/business-verification';
 import { getData as getCountryData } from 'country-list';
 
 type Organization = {
   id: string; name: string; legal_name?: string | null; organization_type: 'buyer'|'supplier'|'both';
   country_code: string; primary_operating_country_code: string; operating_regions: string[]; status: string; role: string; created_at: string;
+};
+
+const verificationLabels: Record<VerificationCase['status'], string> = {
+  draft: 'Draft',
+  submitted: 'Submitted for review',
+  under_review: 'Under review',
+  verified: 'Verified',
+  rejected: 'Rejected',
+  expired: 'Expired',
 };
 
 const countries = getCountryData()
@@ -126,6 +136,10 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
   const [success,setSuccess] = useState('');
+  const [verificationCases, setVerificationCases] = useState<VerificationCase[]>([]);
+  const [verificationLoading, setVerificationLoading] = useState(true);
+  const [verificationError, setVerificationError] = useState('');
+  const [submittingVerification, setSubmittingVerification] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true); setError('');
@@ -143,6 +157,35 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
+
+  useEffect(() => {
+    if (loading || !organizations.some(org => org.role === 'owner')) return;
+    let cancelled = false;
+    setVerificationError('');
+    setVerificationLoading(true);
+    void requestVerification<{ cases: VerificationCase[] }>('owner')
+      .then(({ cases }) => { if (!cancelled) setVerificationCases(cases); })
+      .catch(e => { if (!cancelled) setVerificationError(e.message); })
+      .finally(() => { if (!cancelled) setVerificationLoading(false); });
+    return () => { cancelled = true; };
+  }, [loading, organizations]);
+
+  const submitVerification = async (organizationId: string) => {
+    setVerificationError('');
+    setSubmittingVerification(organizationId);
+    try {
+      const { verificationCase } = await requestVerification<{ verificationCase: VerificationCase }>(
+        'owner', { action: 'submit', organizationId },
+      );
+      setVerificationCases(current => [
+        verificationCase, ...current.filter(item => item.organization_id !== organizationId),
+      ]);
+    } catch (e) {
+      setVerificationError(e instanceof Error ? e.message : 'Could not submit verification.');
+    } finally {
+      setSubmittingVerification(null);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setSuccess('');
@@ -207,7 +250,36 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
       </div>
       <section className="mt-8 rounded-3xl border border-white/10 bg-[#101828] p-6 sm:p-8">
         <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-[#C8F75A]"/><h2 className="text-xl font-bold">Your organisations</h2></div>
-        {loading?<p className="mt-5 text-sm text-[#94A3B8]">Loading your organisations…</p>:organizations.length===0?<p className="mt-5 text-sm text-[#94A3B8]">No business organisations are linked to this account yet.</p>:<div className="mt-5 space-y-3">{organizations.map(org=><div key={org.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#334155] bg-[#0B1220] p-4"><div><p className="font-semibold">{org.name}</p><p className="mt-1 text-xs text-[#94A3B8]">Registered: {org.country_code} · Operates primarily in: {org.primary_operating_country_code} · {org.organization_type} · {org.status}</p></div><div className="text-right"><p className="text-xs font-semibold text-[#C8F75A]">{org.role}</p><p className="text-xs text-[#94A3B8]">{new Date(org.created_at).toLocaleDateString()}</p></div></div>)}</div>}
+        {loading ? <p className="mt-5 text-sm text-[#94A3B8]">Loading your organisations…</p>
+          : organizations.length === 0 ? <p className="mt-5 text-sm text-[#94A3B8]">No business organisations are linked to this account yet.</p>
+          : <div className="mt-5 space-y-3">
+            {organizations.map(org => {
+              const verification = verificationCases.find(item => item.organization_id === org.id);
+              const canSubmit = org.status === 'pending' && (!verification || ['draft', 'rejected', 'expired'].includes(verification.status));
+              return <div key={org.id} className="rounded-xl border border-[#334155] bg-[#0B1220] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-semibold">{org.name}</p>
+                    <p className="mt-1 text-xs text-[#94A3B8]">Registered: {org.country_code} · Operates primarily in: {org.primary_operating_country_code} · {org.organization_type} · {org.status}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs font-semibold text-[#C8F75A]">{org.role}</p>
+                    <p className="text-xs text-[#94A3B8]">{new Date(org.created_at).toLocaleDateString()}</p>
+                  </div>
+                </div>
+                {org.role === 'owner' && <div className="mt-4 border-t border-[#334155] pt-4">
+                  <p className="text-sm text-[#CBD5E1]">Merchant verification · {verificationLoading ? 'Loading…' : verificationError && !verification ? 'Status unavailable' : verification ? verificationLabels[verification.status] : 'No request on file'}</p>
+                  {verification?.reviewer_notes && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{verification.reviewer_notes}</p>}
+                  {!verificationLoading && canSubmit && <button
+                    type="button" disabled={submittingVerification !== null}
+                    onClick={() => void submitVerification(org.id)}
+                    className="mt-3 rounded-lg bg-[#087F5B] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                  >{submittingVerification === org.id ? 'Submitting…' : 'Submit for verification'}</button>}
+                </div>}
+              </div>;
+            })}
+          </div>}
+        {verificationError && <p role="alert" className="mt-4 text-sm text-rose-200">{verificationError}</p>}
         <div className="mt-5 flex items-center gap-2 text-xs text-[#94A3B8]"><CheckCircle2 className="h-4 w-4 text-[#C8F75A]"/>Merchant verification and commercial permissions are separate approval steps.</div>
       </section>
     </div>

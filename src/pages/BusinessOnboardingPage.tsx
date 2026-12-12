@@ -28,8 +28,8 @@ const filterCountries = (query: string, selectedCode: string) => {
 
 export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) => void }) {
   const [organizations,setOrganizations] = useState<Organization[]>([]);
-  const [businessName,setBusinessName] = useState('');
-  const [legalName,setLegalName] = useState('');
+  const [businessName,setBusinessName] = useState('ANEMMA PHARMACY');
+  const [legalName,setLegalName] = useState('ANEMMA PHARMACEUTICAL LTD');
   const [organizationType,setOrganizationType] = useState<'buyer'|'supplier'|'both'>('buyer');
   const [registrationCountryCode,setRegistrationCountryCode] = useState('NG');
   const [primaryOperatingCountryCode,setPrimaryOperatingCountryCode] = useState('NG');
@@ -93,17 +93,43 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
           <label className="text-xs font-semibold text-[#CBD5E1]">How will you use Novera? *<select value={organizationType} onChange={e=>setOrganizationType(e.target.value as 'buyer'|'supplier'|'both')} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"><option value="buyer">Buyer – source products</option><option value="supplier">Supplier – list products</option><option value="both">Both buyer and supplier</option></select></label>
           <div className="text-xs font-semibold text-[#CBD5E1]">
             <label htmlFor="registration-country">Country of legal registration *</label>
-            <input aria-label="Search legal registration countries" value={registrationSearch} onChange={e=>setRegistrationSearch(e.target.value)} onFocus={e=>e.currentTarget.select()} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
-            <p className="mt-2 text-xs font-medium text-[#C8F75A]">Selected: {countryNameForCode(registrationCountryCode)} ({registrationCountryCode})</p>
-            <select id="registration-country" required value={registrationCountryCode} onChange={e=>{setRegistrationCountryCode(e.target.value);setRegistrationSearch('');}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
+            <input
+              aria-label="Search all countries for legal registration"
+              value={registrationSearch || countryNameForCode(registrationCountryCode)}
+              onChange={e=>setRegistrationSearch(e.target.value)}
+              onFocus={()=>setRegistrationSearch('')}
+              onBlur={()=>setRegistrationSearch(countryNameForCode(registrationCountryCode))}
+              className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white"
+              placeholder="Search all countries…"
+            />
+            <select
+              id="registration-country"
+              required
+              value={registrationCountryCode}
+              onChange={e=>{setRegistrationCountryCode(e.target.value);setRegistrationSearch(countryNameForCode(e.target.value));}}
+              className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"
+            >
               {filterCountries(registrationSearch, registrationCountryCode).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </div>
           <div className="text-xs font-semibold text-[#CBD5E1]">
             <label htmlFor="primary-operating-country">Primary operating country *</label>
-            <input aria-label="Search primary operating countries" value={primarySearch} onChange={e=>setPrimarySearch(e.target.value)} onFocus={e=>e.currentTarget.select()} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white" placeholder="Search all countries…"/>
-            <p className="mt-2 text-xs font-medium text-[#C8F75A]">Selected: {countryNameForCode(primaryOperatingCountryCode)} ({primaryOperatingCountryCode})</p>
-            <select id="primary-operating-country" required value={primaryOperatingCountryCode} onChange={e=>{setPrimaryOperatingCountryCode(e.target.value);setPrimarySearch('');setOperatingCountryCodes(current=>current.filter(code=>code!==e.target.value));}} className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white">
+            <input
+              aria-label="Search all countries for primary operating country"
+              value={primarySearch || countryNameForCode(primaryOperatingCountryCode)}
+              onChange={e=>setPrimarySearch(e.target.value)}
+              onFocus={()=>setPrimarySearch('')}
+              onBlur={()=>setPrimarySearch(countryNameForCode(primaryOperatingCountryCode))}
+              className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white"
+              placeholder="Search all countries…"
+            />
+            <select
+              id="primary-operating-country"
+              required
+              value={primaryOperatingCountryCode}
+              onChange={e=>{setPrimaryOperatingCountryCode(e.target.value);setPrimarySearch(countryNameForCode(e.target.value));setOperatingCountryCodes(current=>current.filter(code=>code!==e.target.value));}}
+              className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-3 text-sm text-white"
+            >
               {filterCountries(primarySearch, primaryOperatingCountryCode).map(([code,name])=><option key={code} value={code}>{name} ({code})</option>)}
             </select>
           </div>

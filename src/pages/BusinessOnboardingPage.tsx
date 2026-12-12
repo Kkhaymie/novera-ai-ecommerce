@@ -97,7 +97,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
               aria-label="Search all countries for legal registration"
               value={registrationSearch || countryNameForCode(registrationCountryCode)}
               onChange={e=>setRegistrationSearch(e.target.value)}
-              onFocus={()=>setRegistrationSearch('')}
+              onFocus={e=>{setRegistrationSearch('');e.currentTarget.select();}}
               onBlur={()=>setRegistrationSearch(countryNameForCode(registrationCountryCode))}
               className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white"
               placeholder="Search all countries…"
@@ -118,7 +118,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
               aria-label="Search all countries for primary operating country"
               value={primarySearch || countryNameForCode(primaryOperatingCountryCode)}
               onChange={e=>setPrimarySearch(e.target.value)}
-              onFocus={()=>setPrimarySearch('')}
+              onFocus={e=>{setPrimarySearch('');e.currentTarget.select();}}
               onBlur={()=>setPrimarySearch(countryNameForCode(primaryOperatingCountryCode))}
               className="mt-2 w-full rounded-xl border border-[#334155] bg-[#0B1220] px-4 py-2.5 text-sm text-white"
               placeholder="Search all countries…"

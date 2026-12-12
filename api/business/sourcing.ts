@@ -1,0 +1,167 @@
+import { authenticatedUser, getPool, json, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
+
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const currencies = new Set(Intl.supportedValuesOf('currency'));
+const pricePattern = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
+const validId = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
+
+export default async function sourcing(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (process.env.VERCEL_ENV !== 'preview') return json(res, 404, { ok: false, error: 'Sourcing is available in Novera Preview.' });
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    return json(res, 405, { ok: false, error: 'Method not allowed.' });
+  }
+  const user = await authenticatedUser(req);
+  if (!user) return json(res, 401, { ok: false, error: 'Sign in to Novera to continue.' });
+
+  const body = req.body ?? {};
+  const params = new URL(req.url || '/', 'https://novera.invalid').searchParams;
+  const view = params.get('view');
+  const reviewer = req.method === 'GET' ? view === 'operations' : body.action === 'invite';
+  if (reviewer && !reviewerAllowed(user.id)) {
+    return json(res, 403, { ok: false, error: 'This account has no sourcing reviewer access.' });
+  }
+
+  const currency = typeof body.currency === 'string' ? body.currency : '';
+  const unitPrice = typeof body.unitPrice === 'string' ? body.unitPrice.trim() : '';
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  const leadTime = body.leadTime;
+  if (req.method === 'POST' && (reviewer
+    ? !validId(body.requestId) || !validId(body.supplierId)
+    : body.action !== 'quote' || !validId(body.invitationId) || !currencies.has(currency) ||
+      !pricePattern.test(unitPrice) || Number(unitPrice) <= 0 ||
+      !Number.isInteger(leadTime) || leadTime < 0 || leadTime > 3650 || note.length > 1000)) {
+    return json(res, 400, { ok: false, error: 'Provide a valid supplier invitation or quotation.' });
+  }
+  if (req.method === 'GET' && view !== 'operations' && view !== 'supplier' && view !== 'buyer') {
+    return json(res, 400, { ok: false, error: 'Select a sourcing workspace.' });
+  }
+
+  let client;
+  try {
+    client = await getPool().connect();
+    await client.query('begin');
+    await client.query("select set_config('app.user_id', $1, true), set_config('app.verification_reviewer', $2, true)", [user.id, reviewer ? 'on' : 'off']);
+
+    if (req.method === 'GET' && view === 'operations') {
+      const requests = await client.query(
+        `select r.id, r.reference, r.buyer_organization_id, r.destination_country, i.product_name, i.quantity
+         from public.procurement_requests r join public.procurement_request_items i on i.request_id = r.id
+         where r.status in ('submitted', 'sourcing') and public.novera_can_review_verification(r.buyer_organization_id, r.created_by)
+         order by r.submitted_at desc, r.id limit 50`);
+      const suppliers = await client.query(
+        `select v.organization_id, v.organization_snapshot->>'name' as name
+         from public.merchant_verification_cases v
+         where v.status = 'verified' and v.organization_snapshot->>'organization_type' in ('supplier', 'both')
+           and public.novera_can_review_verification(v.organization_id, v.submitted_by)
+         order by name, v.organization_id limit 100`);
+      const invitations = await client.query(
+        'select request_id, supplier_organization_id from public.procurement_invitations where invited_by = $1',
+        [user.id]);
+      await client.query('commit');
+      return json(res, 200, { ok: true, requests: requests.rows, suppliers: suppliers.rows, invitations: invitations.rows });
+    }
+
+    if (req.method === 'GET' && view === 'supplier') {
+      const invitations = await client.query(
+        `select pi.id, r.reference, r.category, r.destination_country, r.requirements, i.product_name, i.quantity,
+                o.name as supplier_name, (q.id is not null) as quoted,
+                (r.status in ('submitted', 'sourcing') and pi.status in ('invited', 'viewed')) as accepting_quotes
+         from public.procurement_invitations pi
+         join public.procurement_requests r on r.id = pi.request_id
+         join public.procurement_request_items i on i.request_id = r.id
+         join public.business_organizations o on o.id = pi.supplier_organization_id
+         left join public.supplier_quotes q on q.request_id = r.id and q.supplier_organization_id = o.id
+         where pi.status in ('invited', 'viewed', 'responded') and public.novera_verified_supplier_actor(o.id)
+         order by pi.invited_at desc, pi.id limit 50`);
+      await client.query('commit');
+      return json(res, 200, { ok: true, invitations: invitations.rows });
+    }
+
+    if (req.method === 'GET') {
+      const quotes = await client.query(
+        `select q.id, r.reference, q.supplier_name_snapshot, q.quote_currency, q.subtotal, q.lead_time_days,
+                q.supplier_note, i.quoted_product_name, i.quantity, i.unit_price
+         from public.supplier_quotes q
+         join public.procurement_requests r on r.id = q.request_id
+         join public.business_organization_members m on m.organization_id = r.buyer_organization_id
+         join public.supplier_quote_items i on i.quote_id = q.id
+         where q.status <> 'draft' and m.user_id = $1 and m.role = 'owner'
+         order by q.submitted_at desc, q.id limit 100`, [user.id]);
+      await client.query('commit');
+      return json(res, 200, { ok: true, quotes: quotes.rows });
+    }
+
+    if (reviewer) {
+      const result = await client.query(
+        `insert into public.procurement_invitations (request_id, supplier_organization_id, invited_by)
+         select r.id, v.organization_id, $3
+         from public.procurement_requests r cross join public.merchant_verification_cases v
+         where r.id = $1 and v.organization_id = $2 and r.buyer_organization_id <> v.organization_id
+           and r.status in ('submitted', 'sourcing') and v.status = 'verified'
+           and v.organization_snapshot->>'organization_type' in ('supplier', 'both')
+           and public.novera_can_review_verification(r.buyer_organization_id, r.created_by)
+           and public.novera_can_review_verification(v.organization_id, v.submitted_by)
+         on conflict (request_id, supplier_organization_id) do nothing
+         returning id, request_id, supplier_organization_id`, [body.requestId, body.supplierId, user.id]);
+
+      const invitation = result.rows[0];
+      if (!invitation) {
+        await client.query('rollback');
+        return json(res, 409, { ok: false, error: 'That supplier is already invited or is ineligible for this RFQ.' });
+      }
+      await client.query(
+        `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id)
+         select r.buyer_organization_id, $2, 'rfq.supplier_invited', 'procurement_invitation', $3
+         from public.procurement_requests r where r.id = $1`, [invitation.request_id, user.id, invitation.id]);
+      await client.query('commit');
+      return json(res, 201, { ok: true, invitation });
+    }
+
+    const invitation = await client.query(
+      `select pi.request_id, pi.supplier_organization_id, o.name, i.id as item_id,
+              i.product_name, i.quantity
+       from public.procurement_invitations pi
+       join public.procurement_requests r on r.id = pi.request_id
+       join public.procurement_request_items i on i.request_id = pi.request_id
+       join public.business_organizations o on o.id = pi.supplier_organization_id
+       where pi.id = $1 and pi.status in ('invited', 'viewed') and r.status in ('submitted', 'sourcing')
+         and public.novera_verified_supplier_actor(pi.supplier_organization_id)`, [body.invitationId]);
+
+    if (invitation.rows.length !== 1) {
+      await client.query('rollback');
+      return json(res, 409, { ok: false, error: 'This invitation is unavailable for a single-item quotation.' });
+    }
+
+    const selected = invitation.rows[0];
+    const result = await client.query(
+      `insert into public.supplier_quotes
+       (request_id, supplier_organization_id, submitted_by, quote_currency, subtotal, lead_time_days,
+        supplier_note, supplier_name_snapshot, status, submitted_at)
+       values ($1, $2, $3, $4, $5::numeric * $6::numeric, $7, $8, $9, 'submitted', now())
+       on conflict (request_id, supplier_organization_id) do nothing returning id`,
+      [selected.request_id, selected.supplier_organization_id, user.id, currency, unitPrice,
+        selected.quantity, leadTime, note || null, selected.name]);
+    if (!result.rowCount) {
+      await client.query('commit');
+      return json(res, 409, { ok: false, error: 'A quote has already been submitted for this invitation.' });
+    }
+
+    const quoteId = result.rows[0].id;
+    await client.query(
+      `insert into public.supplier_quote_items (quote_id, request_item_id, quoted_product_name, quantity, unit_price)
+       values ($1, $2, $3, $4, $5)`, [quoteId, selected.item_id, selected.product_name, selected.quantity, unitPrice]);
+    await client.query(
+      `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id)
+       values ($1, $2, 'quote.submitted', 'supplier_quote', $3)`, [selected.supplier_organization_id, user.id, quoteId]);
+    await client.query('commit');
+    return json(res, 201, { ok: true, quoteId });
+  } catch {
+    await client?.query('rollback').catch(() => undefined);
+    console.error('[Novera sourcing] Request could not be completed.');
+    return json(res, 500, { ok: false, error: 'The sourcing service could not complete the request. Please try again.' });
+  } finally {
+    client?.release();
+  }
+}

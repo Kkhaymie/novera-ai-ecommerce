@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Loader2, ShieldCheck, Store } from 'lucide-react';
+import { SupplierInvitations } from '../components/SourcingWorkspace';
 import { BuyerRequests } from '../components/BuyerRequests';
 import { getNeonBearerToken } from '../lib/neon-auth';
 import { requestVerification, type VerificationCase } from '../lib/business-verification';
@@ -286,6 +287,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
         <div className="mt-5 flex items-center gap-2 text-xs text-[#94A3B8]"><CheckCircle2 className="h-4 w-4 text-[#C8F75A]"/>Merchant verification and commercial permissions are separate approval steps.</div>
       </section>
       {buyerOrganisations.length > 0 && <BuyerRequests organisations={buyerOrganisations} countries={countries} />}
+      {organizations.some(org => org.role === 'owner' && org.organization_type !== 'buyer') && <SupplierInvitations />}
     </div>
   </main>;
 }

@@ -1,0 +1,31 @@
+import { getNeonBearerToken } from './neon-auth';
+
+export type SourcingRequest = {
+  id: string; reference: string; buyer_organization_id: string; destination_country: string;
+  product_name: string; quantity: string;
+};
+export type SupplierOption = { organization_id: string; name: string };
+export type Invitation = { request_id: string; supplier_organization_id: string };
+export type SupplierInvitation = {
+  id: string; reference: string; category: string; destination_country: string; requirements: string;
+  product_name: string; quantity: string; supplier_name: string; quoted: boolean; accepting_quotes: boolean;
+};
+export type BuyerQuote = {
+  id: string; reference: string; supplier_name_snapshot: string | null; quote_currency: string; subtotal: string;
+  lead_time_days: number; supplier_note: string | null; quoted_product_name: string; quantity: string; unit_price: string;
+};
+type Action =
+  | { action: 'invite'; requestId: string; supplierId: string }
+  | { action: 'quote'; invitationId: string; currency: string; unitPrice: string; leadTime: number; note: string };
+
+export async function requestSourcing<T>(view: 'operations' | 'supplier' | 'buyer', action?: Action): Promise<T> {
+  const token = await getNeonBearerToken();
+  const response = await fetch(`/api/business/sourcing?view=${view}`, {
+    method: action ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(action && { 'Content-Type': 'application/json' }) },
+    body: action ? JSON.stringify(action) : undefined,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.ok) throw new Error(data?.error || 'The sourcing service is currently unavailable.');
+  return data;
+}

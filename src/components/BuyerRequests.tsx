@@ -1,3 +1,4 @@
+import { BuyerQuotes } from './SourcingWorkspace';
 import { useEffect, useState, type FormEvent } from 'react';
 import { requestProcurement, type BuyerRequest, type BuyingApproval } from '../lib/business-procurement';
 
@@ -108,6 +109,7 @@ export function BuyerRequests({ organisations, countries }: { organisations: Org
           <p className="mt-1 break-all text-[#94A3B8]">{item.reference} · {item.destination_country} · {item.status}</p>
         </li>)}
       </ul>
+      <BuyerQuotes />
     </div>}
   </section>;
 }

@@ -211,6 +211,10 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   };
 
   const buyerOrganisations = organizations.filter(org => org.role === 'owner' && org.organization_type !== 'supplier');
+  const supplierOrganisations = organizations.filter(org => org.role === 'owner' && org.organization_type !== 'buyer');
+  const hasVerifiedSupplier = supplierOrganisations.some(org =>
+    verificationCases.some(item => item.organization_id === org.id && item.status === 'verified'),
+  );
 
   return <main className="min-h-[75vh] bg-[#0B0F17] px-4 py-12 text-white sm:py-16">
     <div className="mx-auto max-w-5xl">
@@ -287,7 +291,15 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
         <div className="mt-5 flex items-center gap-2 text-xs text-[#94A3B8]"><CheckCircle2 className="h-4 w-4 text-[#C8F75A]"/>Merchant verification and commercial permissions are separate approval steps.</div>
       </section>
       {buyerOrganisations.length > 0 && <BuyerRequests organisations={buyerOrganisations} countries={countries} />}
-      {organizations.some(org => org.role === 'owner' && org.organization_type !== 'buyer') && <SupplierInvitations />}
+      {supplierOrganisations.length > 0 && (hasVerifiedSupplier ? <SupplierInvitations /> :
+        <section className="mt-8 rounded-3xl border border-white/10 bg-[#101828] p-6 sm:p-8">
+          <h2 className="text-xl font-bold">Supplier RFQ invitations</h2>
+          <p className="mt-3 text-sm text-[#94A3B8]">{verificationLoading
+            ? 'Checking merchant verification…'
+            : verificationError
+              ? 'Merchant verification status is unavailable. Refresh the page to try again.'
+              : 'RFQ invitations become available once a supplier organisation is verified.'}</p>
+        </section>)}
     </div>
   </main>;
 }

@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Pool } from 'pg';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { getName as getCountryName } from 'country-list';
 
 type VercelRequest = IncomingMessage & { method?: string; body?: any };
 type VercelResponse = ServerResponse & {
@@ -53,7 +54,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'GET') {
       const result = await client.query(
         `select o.id, o.name, o.legal_name, o.organization_type, o.country_code,
-                o.operating_regions, o.status, o.created_at, m.role
+                o.primary_operating_country_code, o.operating_regions, o.status, o.created_at, m.role
          from public.business_organizations o
          join public.business_organization_members m on m.organization_id = o.id
          where m.user_id = $1 order by o.created_at desc`,
@@ -65,24 +66,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const body = req.body ?? {};
     const name = typeof body.businessName === 'string' ? body.businessName.trim() : '';
-    const countryCode = typeof body.countryCode === 'string' ? body.countryCode.trim().toUpperCase() : '';
+    const registrationCountryCode = typeof body.registrationCountryCode === 'string' ? body.registrationCountryCode.trim().toUpperCase() : '';
+    const primaryOperatingCountryCode = typeof body.primaryOperatingCountryCode === 'string' ? body.primaryOperatingCountryCode.trim().toUpperCase() : '';
     const organizationType = body.organizationType;
     const legalName = typeof body.legalName === 'string' && body.legalName.trim() ? body.legalName.trim() : null;
-    const regions = Array.isArray(body.operatingRegions)
-      ? body.operatingRegions.filter((value: unknown): value is string => typeof value === 'string').map((value: string) => value.trim()).filter(Boolean).slice(0, 20)
+    const regions = Array.isArray(body.operatingCountryCodes)
+      ? [...new Set(body.operatingCountryCodes.filter((value: unknown): value is string => typeof value === 'string').map((value: string) => value.trim().toUpperCase()).filter((code: string) => code !== primaryOperatingCountryCode && Boolean(getCountryName(code))))].slice(0, 248)
       : [];
 
-    if (name.length < 2 || name.length > 160 || !/^[A-Z]{2}$/.test(countryCode) || !['buyer', 'supplier', 'both'].includes(organizationType)) {
+    if (
+      name.length < 2 || name.length > 160 ||
+      !getCountryName(registrationCountryCode) ||
+      !getCountryName(primaryOperatingCountryCode) ||
+      !['buyer', 'supplier', 'both'].includes(organizationType)
+    ) {
       await client.query('rollback');
-      return json(res, 400, { ok: false, error: 'Provide a business name, valid country and buyer/supplier business type.' });
+      return json(res, 400, { ok: false, error: 'Provide a business name, valid ISO country of legal registration, primary operating country and buyer/supplier business type.' });
     }
 
     const inserted = await client.query(
       `insert into public.business_organizations
-       (owner_user_id, name, legal_name, organization_type, country_code, operating_regions)
-       values ($1,$2,$3,$4,$5,$6)
-       returning id, name, legal_name, organization_type, country_code, operating_regions, status, created_at`,
-      [user.id, name, legalName, organizationType, countryCode, regions],
+       (owner_user_id, name, legal_name, organization_type, country_code, primary_operating_country_code, operating_regions)
+       values ($1,$2,$3,$4,$5,$6,$7)
+       returning id, name, legal_name, organization_type, country_code, primary_operating_country_code, operating_regions, status, created_at`,
+      [user.id, name, legalName, organizationType, registrationCountryCode, primaryOperatingCountryCode, regions],
     );
     const organization = inserted.rows[0];
 
@@ -95,7 +102,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       `insert into public.business_audit_events
        (organization_id, actor_user_id, event_type, entity_type, entity_id, event_data)
        values ($1,$2,'organization.created','business_organization',$1,$3::jsonb)`,
-      [organization.id, user.id, JSON.stringify({ organizationType, countryCode })],
+      [organization.id, user.id, JSON.stringify({ organizationType, registrationCountryCode, primaryOperatingCountryCode, operatingCountryCodes: regions })],
     );
     await client.query('commit');
     return json(res, 201, { ok: true, organization: { ...organization, role: 'owner' } });

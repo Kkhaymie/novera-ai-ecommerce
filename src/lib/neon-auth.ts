@@ -19,24 +19,22 @@ export function getNeonAuth() {
 }
 
 /**
- * Obtain the JWKS-verifiable session JWT from Neon Auth's official
- * getSession response header. The SDK handles the HTTP-only session cookie.
+ * Neon Auth's adapter captures the Set-Auth-Jwt response header and injects
+ * the verified JWT into data.session.token during getSession(). Do not pass
+ * per-call fetchOptions here: doing so can replace the adapter's onSuccess
+ * handler and prevent the JWT from being injected.
  */
 export async function getNeonBearerToken(): Promise<string> {
-  let bearerToken: string | null = null;
-  const result = await getNeonAuth().getSession({
-    fetchOptions: {
-      onSuccess: (context: { response: Response }) => {
-        bearerToken = context.response.headers.get('set-auth-jwt');
-      },
-    },
-  });
+  const result = await getNeonAuth().getSession();
 
   if (result.error || !result.data?.session) {
     throw new Error('Your Neon sign-in session is not available. Please sign in on this Novera Preview address.');
   }
-  if (!bearerToken) {
-    throw new Error('Neon Auth did not return a verifiable session token. Check the Managed Auth JWT configuration.');
+
+  const token = result.data.session.token;
+  if (typeof token !== 'string' || token.split('.').length !== 3) {
+    throw new Error('Neon Auth did not provide a valid JWT for this session. Please refresh your sign-in session.');
   }
-  return bearerToken;
+
+  return token;
 }

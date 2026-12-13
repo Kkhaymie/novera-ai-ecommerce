@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  requestSourcing, type BuyerQuote, type Invitation, type SourcingRequest, type PurchaseOrderDraft,
+  requestSourcing, type BuyerQuote, type Invitation, type SourcingRequest, type PurchaseOrderDraft, type PurchaseOrderSnapshot, type IssuedPurchaseOrder,
   type SupplierInvitation, type SupplierOption,
 } from '../lib/business-sourcing';
 
@@ -159,7 +159,7 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
 }
 
 export function SupplierInvitations() {
-  const { data, loading, error, refresh } = useSourcing<{ invitations: SupplierInvitation[] }>('supplier');
+  const { data, loading, error, refresh } = useSourcing<{ invitations: SupplierInvitation[]; orders: IssuedPurchaseOrder[] }>('supplier');
   const [notice, setNotice] = useState('');
   return <section className="mt-8 space-y-4 rounded-3xl border border-white/10 bg-[#101828] p-6 sm:p-8">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -174,6 +174,14 @@ export function SupplierInvitations() {
           setNotice('Quote submitted.');
           refresh();
         }} />)}
+    {!loading && !error && !!data?.orders.length && <section className="space-y-3 border-t border-[#334155] pt-4">
+      <h3 className="font-semibold">Issued purchase orders</h3>
+      {data.orders.map(order => <article className={cardClass + ' space-y-3'} key={order.id}>
+        <h4 className="break-all font-semibold text-[#C8F75A]">{order.issued_reference}</h4>
+        <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview</p>
+        <PurchaseOrderDetails order={order.snapshot} />
+      </article>)}
+    </section>}
   </section>;
 }
 
@@ -182,39 +190,9 @@ type Decision = 'accepted' | 'rejected';
 const formatMoney = (currency: string, value: string) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(value));
 
-function DraftPurchaseOrder({ quote }: { quote: BuyerQuote }) {
-  const [saved, setSaved] = useState<PurchaseOrderDraft | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
-  const draft = quote.purchase_order_draft ?? saved;
-
-  async function create() {
-    setCreating(true);
-    setError('');
-    try {
-      const { draft } = await requestSourcing<{ draft: PurchaseOrderDraft }>('buyer', { action: 'draft-purchase-order', quoteId: quote.id });
-      setSaved(draft);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the draft purchase order.');
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  if (!draft) return <div className="mt-4">
-    <button type="button" className={buttonClass} disabled={creating} onClick={() => void create()}>
-      {creating ? 'Creating draft…' : 'Create draft purchase order'}
-    </button>
-    {error && <p role="alert" className="mt-2 text-sm text-rose-200">{error}</p>}
-  </div>;
-
-  const order = draft.snapshot;
+function PurchaseOrderDetails({ order }: { order: PurchaseOrderSnapshot }) {
   const money = (value: string) => formatMoney(order.currency, value);
-  return <section className="mt-4 space-y-3 rounded-lg border border-[#334155] p-4">
-    <div>
-      <h5 className="font-semibold text-[#C8F75A]">Draft purchase order</h5>
-      <p className="mt-1 break-all text-xs text-[#94A3B8]">{draft.reference}</p>
-    </div>
+  return <>
     <p className="text-sm text-[#CBD5E1]">{order.buyer_legal_name || order.buyer_name} · {order.supplier_name || 'Supplier'}</p>
     <p className="break-all text-xs text-[#94A3B8]">{order.rfq_reference} · Quote version {order.quote_version}</p>
     <ul className="space-y-1 text-sm text-[#CBD5E1]">
@@ -230,7 +208,66 @@ function DraftPurchaseOrder({ quote }: { quote: BuyerQuote }) {
     </dl>
     {order.delivery_detail && <p className="text-sm text-[#CBD5E1]">{order.delivery_detail}</p>}
     {order.supplier_note && <p className="whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{order.supplier_note}</p>}
-    <p className="text-xs text-[#94A3B8]">Internal Preview draft for buyer review.</p>
+  </>;
+}
+
+function DraftPurchaseOrder({ quote }: { quote: BuyerQuote }) {
+  const [saved, setSaved] = useState<PurchaseOrderDraft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const order = saved ?? quote.purchase_order_draft;
+
+  async function create() {
+    setBusy(true);
+    setError('');
+    try {
+      const { draft } = await requestSourcing<{ draft: PurchaseOrderDraft }>('buyer', { action: 'draft-purchase-order', quoteId: quote.id });
+      setSaved(draft);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create the draft purchase order.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function transition(action: 'approve-purchase-order' | 'issue-purchase-order', orderId: string) {
+    setBusy(true);
+    setError('');
+    try {
+      const { order } = await requestSourcing<{ order: PurchaseOrderDraft }>('buyer', { action, orderId });
+      setSaved(order);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update the purchase order.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!order) return <div className="mt-4">
+    <button type="button" className={buttonClass} disabled={busy} onClick={() => void create()}>
+      {busy ? 'Creating draft…' : 'Create draft purchase order'}
+    </button>
+    {error && <p role="alert" className="mt-2 text-sm text-rose-200">{error}</p>}
+  </div>;
+
+  const label = order.status === 'issued' ? 'Purchase order issued' : order.status === 'approved' ? 'Purchase order approved' : 'Draft purchase order';
+  return <section className="mt-4 space-y-3 rounded-lg border border-[#334155] p-4">
+    <div>
+      <h5 role="status" className="font-semibold text-[#C8F75A]">{label}</h5>
+      <p className="mt-1 break-all text-xs text-[#94A3B8]">{order.issued_reference ?? order.reference}</p>
+    </div>
+    <PurchaseOrderDetails order={order.snapshot} />
+    {order.status === 'draft' && <button type="button" className={buttonClass} disabled={busy}
+      onClick={() => void transition('approve-purchase-order', order.id)}> {busy ? 'Approving…' : 'Approve purchase order'} </button>}
+    {order.status === 'approved' && <>
+      <p className="text-xs text-[#94A3B8]">{order.snapshot.total !== null
+        ? 'Issuing makes this purchase order visible in the supplier’s Preview workspace.'
+        : 'An itemised total is required before issuance.'}</p>
+      <button type="button" className={buttonClass} disabled={busy || order.snapshot.total === null}
+        onClick={() => void transition('issue-purchase-order', order.id)}>{busy ? 'Issuing…' : 'Issue to supplier in Preview'}</button>
+    </>}
+    {order.status === 'issued' && order.issued_at && <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview.</p>}
+    {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
   </section>;
 }
 

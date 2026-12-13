@@ -168,7 +168,7 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
        (request_id, supplier_organization_id, submitted_by, quote_currency, subtotal, lead_time_days,
         supplier_note, supplier_name_snapshot, shipping_amount, status, submitted_at)
        values ($1, $2, $3, $4, $5::numeric * $6::numeric, $7, $8, $9, $10, 'submitted', now())
-       on conflict (request_id, supplier_organization_id) do nothing returning id`,
+       on conflict do nothing returning id`,
       [selected.request_id, selected.supplier_organization_id, user.id, currency, unitPrice,
         selected.quantity, leadTime, note || null, selected.name, delivery]);
     if (!result.rowCount) {

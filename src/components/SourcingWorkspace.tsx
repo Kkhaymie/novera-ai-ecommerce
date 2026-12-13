@@ -158,30 +158,70 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
   </article>;
 }
 
+function ReceiptStatus({ acknowledgedAt }: { acknowledgedAt: string | null }) {
+  return acknowledgedAt
+    ? <p role="status" className="text-sm font-semibold text-[#C8F75A]">Acknowledged · {new Date(acknowledgedAt).toLocaleString()}</p>
+    : <p className="text-sm text-[#94A3B8]">Awaiting supplier acknowledgement</p>;
+}
+
+function IssuedOrderCard({ order }: { order: IssuedPurchaseOrder }) {
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const acknowledgedAt = order.acknowledged_at ?? savedAt;
+
+  async function acknowledge() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await requestSourcing<{ acknowledged_at: string }>(
+        'supplier', { action: 'acknowledge-purchase-order', orderId: order.id },
+      );
+      setSavedAt(result.acknowledged_at);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not acknowledge the purchase order.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <article className={cardClass + ' space-y-3'}>
+    <h4 className="break-all font-semibold text-[#C8F75A]">{order.issued_reference}</h4>
+    <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview</p>
+    <PurchaseOrderDetails order={order.snapshot} />
+    {acknowledgedAt ? <ReceiptStatus acknowledgedAt={acknowledgedAt} />
+      : <button type="button" className={buttonClass} disabled={busy} onClick={() => void acknowledge()}>
+        {busy ? 'Acknowledging…' : 'Acknowledge receipt'}
+      </button>}
+    {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+  </article>;
+}
+
 export function SupplierInvitations() {
   const { data, loading, error, refresh } = useSourcing<{ invitations: SupplierInvitation[]; orders: IssuedPurchaseOrder[] }>('supplier');
   const [notice, setNotice] = useState('');
-  return <section className="mt-8 space-y-4 rounded-3xl border border-white/10 bg-[#101828] p-6 sm:p-8">
+  return <section className="mt-8 space-y-5 rounded-3xl border border-white/10 bg-[#101828] p-6 sm:p-8">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-bold">Supplier RFQ invitations</h2>
-      <button type="button" onClick={refresh} className={buttonClass} disabled={loading}>Refresh invitations</button>
+      <h2 className="text-xl font-bold">Supplier workspace</h2>
+      <button type="button" onClick={refresh} className={buttonClass} disabled={loading}>Refresh supplier workspace</button>
     </div>
     {notice && <p role="status" className="text-sm text-[#C8F75A]">{notice}</p>}
-    {loading ? <p className="text-sm text-[#94A3B8]">Loading invitations…</p>
+    {loading ? <p className="text-sm text-[#94A3B8]">Loading supplier workspace…</p>
       : error ? <p role="alert" className="text-sm text-rose-200">{error}</p>
-      : !data?.invitations.length ? <p className="text-sm text-[#94A3B8]">No RFQ invitations for your verified supplier organisations.</p>
-      : data.invitations.map(item => <QuoteForm key={item.id} item={item} onQuote={() => {
-          setNotice('Quote submitted.');
-          refresh();
-        }} />)}
-    {!loading && !error && !!data?.orders.length && <section className="space-y-3 border-t border-[#334155] pt-4">
-      <h3 className="font-semibold">Issued purchase orders</h3>
-      {data.orders.map(order => <article className={cardClass + ' space-y-3'} key={order.id}>
-        <h4 className="break-all font-semibold text-[#C8F75A]">{order.issued_reference}</h4>
-        <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview</p>
-        <PurchaseOrderDetails order={order.snapshot} />
-      </article>)}
-    </section>}
+      : <>
+        <section className="space-y-3">
+          <h3 className="font-semibold">Issued purchase orders</h3>
+          {data?.orders.length ? data.orders.map(order => <IssuedOrderCard key={order.id} order={order} />)
+            : <p className="text-sm text-[#94A3B8]">No issued purchase orders.</p>}
+        </section>
+        <section className="space-y-3 border-t border-[#334155] pt-4">
+          <h3 className="font-semibold">Supplier RFQ invitations</h3>
+          {data?.invitations.length ? data.invitations.map(item => <QuoteForm key={item.id} item={item} onQuote={() => {
+              setNotice('Quote submitted.');
+              refresh();
+            }} />) : <p className="text-sm text-[#94A3B8]">No RFQ invitations for your verified supplier organisations.</p>}
+        </section>
+      </>}
   </section>;
 }
 
@@ -266,7 +306,10 @@ function DraftPurchaseOrder({ quote }: { quote: BuyerQuote }) {
       <button type="button" className={buttonClass} disabled={busy || order.snapshot.total === null}
         onClick={() => void transition('issue-purchase-order', order.id)}>{busy ? 'Issuing…' : 'Issue to supplier in Preview'}</button>
     </>}
-    {order.status === 'issued' && order.issued_at && <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview.</p>}
+    {order.status === 'issued' && order.issued_at && <>
+      <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview.</p>
+      <ReceiptStatus acknowledgedAt={order.acknowledged_at} />
+    </>}
     {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
   </section>;
 }

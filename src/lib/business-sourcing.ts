@@ -26,10 +26,11 @@ export type PurchaseOrderSnapshot = {
 export type PurchaseOrderDraft = {
   id: string; reference: string; created_at: string; snapshot: PurchaseOrderSnapshot;
   status: 'draft' | 'approved' | 'issued'; approved_at: string | null; issued_at: string | null; issued_reference: string | null;
+  acknowledged_at: string | null;
 };
 
 export type IssuedPurchaseOrder = {
-  id: string; issued_reference: string; issued_at: string; snapshot: PurchaseOrderSnapshot;
+  id: string; issued_reference: string; issued_at: string; snapshot: PurchaseOrderSnapshot; acknowledged_at: string | null;
 };
 
 export type BuyerQuote = {
@@ -44,7 +45,7 @@ type Action =
   | { action: 'quote'; invitationId: string; priorQuoteId: string | null; currency: string; unitPrice: string; delivery: string; leadTime: number; note: string }
   | { action: 'decide'; quoteId: string; decision: 'accepted' | 'rejected'; note: string; acknowledgesUnitemisedDelivery: boolean }
   | { action: 'draft-purchase-order'; quoteId: string }
-  | { action: 'approve-purchase-order' | 'issue-purchase-order'; orderId: string };
+  | { action: 'approve-purchase-order' | 'issue-purchase-order' | 'acknowledge-purchase-order'; orderId: string };
 
 export async function requestSourcing<T>(view: 'operations' | 'supplier' | 'buyer', action?: Action): Promise<T> {
   const token = await getNeonBearerToken();

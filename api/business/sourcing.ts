@@ -29,10 +29,12 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
   const leadTime = body.leadTime;
   const delivery = typeof body.delivery === 'string' ? body.delivery.trim() : '';
   const buyerDecision = req.method === 'POST' && body.action === 'decide';
+  const priorQuoteId = body.priorQuoteId ?? null;
   if (req.method === 'POST' && (reviewer
     ? !validId(body.requestId) || !validId(body.supplierId)
     : buyerDecision ? !validId(body.quoteId) || !['accepted', 'rejected'].includes(body.decision) || note.length > 1000
-    : body.action !== 'quote' || !validId(body.invitationId) || !currencies.has(currency) ||
+    : body.action !== 'quote' || !validId(body.invitationId) ||
+      (priorQuoteId !== null && !validId(priorQuoteId)) || !currencies.has(currency) ||
       !pricePattern.test(delivery) || !pricePattern.test(unitPrice) || Number(unitPrice) <= 0 ||
       !Number.isInteger(leadTime) || leadTime < 0 || leadTime > 3650 || note.length > 1000)) {
     return json(res, 400, { ok: false, error: 'Provide a valid supplier invitation or quotation.' });
@@ -69,13 +71,29 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
     if (req.method === 'GET' && view === 'supplier') {
       const invitations = await client.query(
         `select pi.id, r.reference, r.category, r.destination_country, r.requirements, i.product_name, i.quantity,
-                o.name as supplier_name, q.status as quote_status, q.buyer_decision_reason,
+                o.name as supplier_name, q.id as latest_quote_id, q.status as quote_status, q.buyer_decision_reason,
+                coalesce(history.versions, '[]'::jsonb) as quote_history,
                 (r.status in ('submitted', 'sourcing') and pi.status in ('invited', 'viewed')) as accepting_quotes
          from public.procurement_invitations pi
          join public.procurement_requests r on r.id = pi.request_id
          join public.procurement_request_items i on i.request_id = r.id
          join public.business_organizations o on o.id = pi.supplier_organization_id
-         left join public.supplier_quotes q on q.request_id = r.id and q.supplier_organization_id = o.id
+         left join lateral (
+           select sq.id, sq.status, sq.buyer_decision_reason
+           from public.supplier_quotes sq
+           where sq.request_id = r.id and sq.supplier_organization_id = o.id
+           order by sq.revision_number desc limit 1
+         ) q on true
+         left join lateral (
+           select jsonb_agg(jsonb_build_object(
+             'id', sq.id, 'revision_number', sq.revision_number, 'status', sq.status, 'quote_currency', sq.quote_currency,
+             'subtotal', sq.subtotal::text, 'unit_price', line.unit_price::text, 'shipping_amount', sq.shipping_amount::text,
+             'buyer_decision_reason', sq.buyer_decision_reason
+           ) order by sq.revision_number desc) as versions
+           from public.supplier_quotes sq
+           join public.supplier_quote_items line on line.quote_id = sq.id and line.request_item_id = i.id
+           where sq.request_id = r.id and sq.supplier_organization_id = o.id
+         ) history on true
          where pi.status in ('invited', 'viewed', 'responded') and public.novera_verified_supplier_actor(o.id)
          order by pi.invited_at desc, pi.id limit 50`);
       await client.query('commit');
@@ -86,7 +104,7 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
       const quotes = await client.query(
         `select q.id, r.reference, q.supplier_name_snapshot, q.quote_currency, q.subtotal, q.lead_time_days,
                 q.supplier_note, i.quoted_product_name, i.quantity, i.unit_price,
-                q.status, q.shipping_amount, q.other_fees, q.buyer_decision_at, q.buyer_decision_reason,
+                q.status, q.shipping_amount, q.other_fees, q.buyer_decision_at, q.buyer_decision_reason, q.revision_number,
                 case when q.shipping_amount is not null then q.subtotal + q.shipping_amount + coalesce(q.other_fees, 0) end as quoted_total,
                 exists (select 1 from public.supplier_quotes accepted where accepted.request_id = q.request_id and accepted.status = 'accepted') as rfq_has_accepted_quote
          from public.supplier_quotes q
@@ -149,11 +167,18 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
 
     const invitation = await client.query(
       `select pi.request_id, pi.supplier_organization_id, o.name, i.id as item_id,
-              i.product_name, i.quantity
+              i.product_name, i.quantity, previous.id as previous_quote_id,
+              previous.status as previous_quote_status, coalesce(previous.revision_number, 0) as previous_revision
        from public.procurement_invitations pi
        join public.procurement_requests r on r.id = pi.request_id
        join public.procurement_request_items i on i.request_id = pi.request_id
        join public.business_organizations o on o.id = pi.supplier_organization_id
+       left join lateral (
+         select sq.id, sq.status, sq.revision_number
+         from public.supplier_quotes sq
+         where sq.request_id = pi.request_id and sq.supplier_organization_id = pi.supplier_organization_id
+         order by sq.revision_number desc limit 1
+       ) previous on true
        where pi.id = $1 and pi.status in ('invited', 'viewed') and r.status in ('submitted', 'sourcing')
          and public.novera_verified_supplier_actor(pi.supplier_organization_id)`, [body.invitationId]);
 
@@ -163,17 +188,22 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
     }
 
     const selected = invitation.rows[0];
+    if (selected.previous_quote_id !== priorQuoteId || (selected.previous_quote_id && selected.previous_quote_status !== 'rejected')) {
+      await client.query('rollback');
+      return json(res, 409, { ok: false, error: 'Refresh the invitation before quoting. Only a declined quote can be revised.' });
+    }
+    const revision = selected.previous_revision + 1;
     const result = await client.query(
       `insert into public.supplier_quotes
        (request_id, supplier_organization_id, submitted_by, quote_currency, subtotal, lead_time_days,
-        supplier_note, supplier_name_snapshot, shipping_amount, status, submitted_at)
-       values ($1, $2, $3, $4, $5::numeric * $6::numeric, $7, $8, $9, $10, 'submitted', now())
+        supplier_note, supplier_name_snapshot, shipping_amount, revision_number, supersedes_quote_id, status, submitted_at)
+       values ($1, $2, $3, $4, $5::numeric * $6::numeric, $7, $8, $9, $10, $11, $12, 'submitted', now())
        on conflict do nothing returning id`,
       [selected.request_id, selected.supplier_organization_id, user.id, currency, unitPrice,
-        selected.quantity, leadTime, note || null, selected.name, delivery]);
+        selected.quantity, leadTime, note || null, selected.name, delivery, revision, priorQuoteId]);
     if (!result.rowCount) {
       await client.query('commit');
-      return json(res, 409, { ok: false, error: 'A quote has already been submitted for this invitation.' });
+      return json(res, 409, { ok: false, error: 'That quote version has already been submitted. Refresh the invitation to see it.' });
     }
 
     const quoteId = result.rows[0].id;
@@ -181,8 +211,9 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
       `insert into public.supplier_quote_items (quote_id, request_item_id, quoted_product_name, quantity, unit_price)
        values ($1, $2, $3, $4, $5)`, [quoteId, selected.item_id, selected.product_name, selected.quantity, unitPrice]);
     await client.query(
-      `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id)
-       values ($1, $2, 'quote.submitted', 'supplier_quote', $3)`, [selected.supplier_organization_id, user.id, quoteId]);
+      `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id, event_data)
+       values ($1, $2, 'quote.submitted', 'supplier_quote', $3, $4::jsonb)`,
+      [selected.supplier_organization_id, user.id, quoteId, JSON.stringify({ revision, priorQuoteId })]);
     await client.query('commit');
     return json(res, 201, { ok: true, quoteId });
   } catch (error) {

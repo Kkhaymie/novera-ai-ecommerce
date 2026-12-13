@@ -6,19 +6,24 @@ export type SourcingRequest = {
 };
 export type SupplierOption = { organization_id: string; name: string };
 export type Invitation = { request_id: string; supplier_organization_id: string };
+export type SupplierQuoteVersion = {
+  id: string; revision_number: number; status: string; quote_currency: string; subtotal: string;
+  unit_price: string; shipping_amount: string | null; buyer_decision_reason: string | null;
+};
 export type SupplierInvitation = {
   id: string; reference: string; category: string; destination_country: string; requirements: string;
-  product_name: string; quantity: string; supplier_name: string; quote_status: string | null; buyer_decision_reason: string | null; accepting_quotes: boolean;
+  product_name: string; quantity: string; supplier_name: string; latest_quote_id: string | null; quote_status: string | null;
+  buyer_decision_reason: string | null; accepting_quotes: boolean; quote_history: SupplierQuoteVersion[];
 };
 export type BuyerQuote = {
   id: string; reference: string; supplier_name_snapshot: string | null; quote_currency: string; subtotal: string;
   lead_time_days: number; supplier_note: string | null; quoted_product_name: string; quantity: string; unit_price: string;
-  status: string; shipping_amount: string | null; other_fees: string | null; quoted_total: string | null;
+  status: string; revision_number: number; shipping_amount: string | null; other_fees: string | null; quoted_total: string | null;
   buyer_decision_at: string | null; buyer_decision_reason: string | null; rfq_has_accepted_quote: boolean;
 };
 type Action =
   | { action: 'invite'; requestId: string; supplierId: string }
-  | { action: 'quote'; invitationId: string; currency: string; unitPrice: string; delivery: string; leadTime: number; note: string }
+  | { action: 'quote'; invitationId: string; priorQuoteId: string | null; currency: string; unitPrice: string; delivery: string; leadTime: number; note: string }
   | { action: 'decide'; quoteId: string; decision: 'accepted' | 'rejected'; note: string; acknowledgesUnitemisedDelivery: boolean };
 
 export async function requestSourcing<T>(view: 'operations' | 'supplier' | 'buyer', action?: Action): Promise<T> {

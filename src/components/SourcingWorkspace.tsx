@@ -92,6 +92,8 @@ export function SourcingOperations() {
 function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const revising = item.quote_status === 'rejected';
+  const canQuote = item.accepting_quotes && (!item.quote_status || revising);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -100,7 +102,7 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
     setError('');
     try {
       await requestSourcing('supplier', {
-        action: 'quote', invitationId: item.id, currency: String(fields.get('currency')),
+        action: 'quote', invitationId: item.id, priorQuoteId: item.latest_quote_id, currency: String(fields.get('currency')),
         unitPrice: String(fields.get('price')), delivery: String(fields.get('delivery')),
         leadTime: Number(fields.get('days')), note: String(fields.get('note')),
       });
@@ -122,11 +124,21 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
           : item.quote_status === 'rejected' ? 'Quote declined by the buyer' : 'Quote submitted'
       }</p>
       {item.buyer_decision_reason && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{item.buyer_decision_reason}</p>}
-    </>
-      : !item.accepting_quotes ? <p className="mt-3 text-sm text-[#94A3B8]">This RFQ is closed to new quotes.</p>
-      : <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-3">
+    </> : !item.accepting_quotes && <p className="mt-3 text-sm text-[#94A3B8]">This RFQ is closed to new quotes.</p>}
+    {item.quote_history.length > 0 && <details className="mt-4 rounded-lg border border-[#334155] p-3 text-sm">
+      <summary className="cursor-pointer font-semibold">Quote history</summary>
+      <ul className="mt-3 space-y-3">
+        {item.quote_history.map(version => <li key={version.id}>
+          <p>Version {version.revision_number} · {version.status === 'rejected' ? 'Declined' : version.status === 'accepted' ? 'Accepted' : 'Submitted'}</p>
+          <p className="text-[#94A3B8]">{formatMoney(version.quote_currency, version.unit_price)} per unit · Product subtotal {formatMoney(version.quote_currency, version.subtotal)}{version.shipping_amount !== null && <>{' · Delivery '}{formatMoney(version.quote_currency, version.shipping_amount)}</>}</p>
+          {version.buyer_decision_reason && <p className="whitespace-pre-wrap break-words text-[#94A3B8]">{version.buyer_decision_reason}</p>}
+        </li>)}
+      </ul>
+    </details>}
+    {canQuote && <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-3">
+        {revising && <h4 className="font-semibold sm:col-span-3">Revise declined quote</h4>}
         <label className="text-sm">Currency
-          <select required name="currency" defaultValue="" className={inputClass}>
+          <select required name="currency" defaultValue={item.quote_history[0]?.quote_currency ?? ''} className={inputClass}>
             <option value="">Choose currency</option>
             {currencies.map(code => <option key={code} value={code}>{code}</option>)}
           </select>
@@ -141,7 +153,7 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
           <textarea rows={3} maxLength={1000} name="note" className={inputClass} />
         </label>
         {error && <p role="alert" className="text-sm text-rose-200 sm:col-span-3">{error}</p>}
-        <button type="submit" disabled={busy} className={buttonClass + ' justify-self-start'}>{busy ? 'Submitting…' : 'Submit quote'}</button>
+        <button type="submit" disabled={busy} className={buttonClass + ' justify-self-start'}>{busy ? 'Submitting…' : revising ? 'Submit revised quote' : 'Submit quote'}</button>
       </form>}
   </article>;
 }
@@ -197,7 +209,7 @@ function BuyerQuoteCard({ quote, onDecided }: { quote: BuyerQuote; onDecided: (d
 
   return <article className={cardClass}>
     <h4 className="font-semibold">{quote.supplier_name_snapshot || 'Supplier'} · {quote.quoted_product_name}</h4>
-    <p className="mt-1 break-all text-xs text-[#94A3B8]">{quote.reference}</p>
+    <p className="mt-1 break-all text-xs text-[#94A3B8]">{quote.reference} · Quote version {quote.revision_number}</p>
     <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
       <div><dt className="text-[#94A3B8]">Product subtotal</dt><dd>{money(quote.subtotal)} · {money(quote.unit_price)} × {Number(quote.quantity).toLocaleString()}</dd></div>
       <div><dt className="text-[#94A3B8]">Delivery charge</dt><dd>{legacyDelivery ? 'See supplier note' : money(quote.shipping_amount!)}</dd></div>

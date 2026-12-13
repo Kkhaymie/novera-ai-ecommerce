@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  requestSourcing, type BuyerQuote, type Invitation, type SourcingRequest,
+  requestSourcing, type BuyerQuote, type Invitation, type SourcingRequest, type PurchaseOrderDraft,
   type SupplierInvitation, type SupplierOption,
 } from '../lib/business-sourcing';
 
@@ -182,6 +182,58 @@ type Decision = 'accepted' | 'rejected';
 const formatMoney = (currency: string, value: string) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(value));
 
+function DraftPurchaseOrder({ quote }: { quote: BuyerQuote }) {
+  const [saved, setSaved] = useState<PurchaseOrderDraft | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+  const draft = quote.purchase_order_draft ?? saved;
+
+  async function create() {
+    setCreating(true);
+    setError('');
+    try {
+      const { draft } = await requestSourcing<{ draft: PurchaseOrderDraft }>('buyer', { action: 'draft-purchase-order', quoteId: quote.id });
+      setSaved(draft);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create the draft purchase order.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  if (!draft) return <div className="mt-4">
+    <button type="button" className={buttonClass} disabled={creating} onClick={() => void create()}>
+      {creating ? 'Creating draft…' : 'Create draft purchase order'}
+    </button>
+    {error && <p role="alert" className="mt-2 text-sm text-rose-200">{error}</p>}
+  </div>;
+
+  const order = draft.snapshot;
+  const money = (value: string) => formatMoney(order.currency, value);
+  return <section className="mt-4 space-y-3 rounded-lg border border-[#334155] p-4">
+    <div>
+      <h5 className="font-semibold text-[#C8F75A]">Draft purchase order</h5>
+      <p className="mt-1 break-all text-xs text-[#94A3B8]">{draft.reference}</p>
+    </div>
+    <p className="text-sm text-[#CBD5E1]">{order.buyer_legal_name || order.buyer_name} · {order.supplier_name || 'Supplier'}</p>
+    <p className="break-all text-xs text-[#94A3B8]">{order.rfq_reference} · Quote version {order.quote_version}</p>
+    <ul className="space-y-1 text-sm text-[#CBD5E1]">
+      {order.items.map((item, index) => <li key={index}>{item.product} · {Number(item.quantity).toLocaleString()} × {money(item.unit_price)}</li>)}
+    </ul>
+    <dl className="grid gap-3 text-sm sm:grid-cols-3">
+      <div><dt className="text-[#94A3B8]">Product subtotal</dt><dd>{money(order.subtotal)}</dd></div>
+      <div><dt className="text-[#94A3B8]">Delivery charge</dt><dd>{order.delivery_charge !== null ? money(order.delivery_charge) : 'See supplier note'}</dd></div>
+      {order.other_fees && Number(order.other_fees) > 0 && <div><dt className="text-[#94A3B8]">Other fees</dt><dd>{money(order.other_fees)}</dd></div>}
+      <div><dt className="text-[#94A3B8]">Total</dt><dd>{order.total !== null ? money(order.total) : 'Delivery not itemised'}</dd></div>
+      <div><dt className="text-[#94A3B8]">Delivery country</dt><dd>{order.delivery_country}</dd></div>
+      {order.lead_time_days !== null && <div><dt className="text-[#94A3B8]">Delivery lead time</dt><dd>{order.lead_time_days} days</dd></div>}
+    </dl>
+    {order.delivery_detail && <p className="text-sm text-[#CBD5E1]">{order.delivery_detail}</p>}
+    {order.supplier_note && <p className="whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{order.supplier_note}</p>}
+    <p className="text-xs text-[#94A3B8]">Internal Preview draft for buyer review.</p>
+  </section>;
+}
+
 function BuyerQuoteCard({ quote, onDecided }: { quote: BuyerQuote; onDecided: (decision: Decision) => void }) {
   const [decision, setDecision] = useState<Decision | ''>('');
   const [note, setNote] = useState('');
@@ -242,6 +294,7 @@ function BuyerQuoteCard({ quote, onDecided }: { quote: BuyerQuote; onDecided: (d
       <p className="text-sm font-semibold text-[#C8F75A]">{quote.status === 'accepted' ? 'Quote accepted' : quote.status === 'rejected' ? 'Quote declined' : quote.status}</p>
       {quote.buyer_decision_at && <p className="mt-1 text-xs text-[#94A3B8]">{new Date(quote.buyer_decision_at).toLocaleDateString()}</p>}
       {quote.buyer_decision_reason && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{quote.buyer_decision_reason}</p>}
+      {quote.status === 'accepted' && <DraftPurchaseOrder quote={quote} />}
     </div>}
   </article>;
 }

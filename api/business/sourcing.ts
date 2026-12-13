@@ -29,9 +29,11 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
   const leadTime = body.leadTime;
   const delivery = typeof body.delivery === 'string' ? body.delivery.trim() : '';
   const buyerDecision = req.method === 'POST' && body.action === 'decide';
+  const draftPurchaseOrder = req.method === 'POST' && body.action === 'draft-purchase-order';
   const priorQuoteId = body.priorQuoteId ?? null;
   if (req.method === 'POST' && (reviewer
     ? !validId(body.requestId) || !validId(body.supplierId)
+    : draftPurchaseOrder ? !validId(body.quoteId)
     : buyerDecision ? !validId(body.quoteId) || !['accepted', 'rejected'].includes(body.decision) || note.length > 1000
     : body.action !== 'quote' || !validId(body.invitationId) ||
       (priorQuoteId !== null && !validId(priorQuoteId)) || !currencies.has(currency) ||
@@ -105,12 +107,14 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
         `select q.id, r.reference, q.supplier_name_snapshot, q.quote_currency, q.subtotal, q.lead_time_days,
                 q.supplier_note, i.quoted_product_name, i.quantity, i.unit_price,
                 q.status, q.shipping_amount, q.other_fees, q.buyer_decision_at, q.buyer_decision_reason, q.revision_number,
+                case when po.id is not null then jsonb_build_object('reference', po.reference, 'created_at', po.created_at, 'snapshot', po.snapshot) end as purchase_order_draft,
                 case when q.shipping_amount is not null then q.subtotal + q.shipping_amount + coalesce(q.other_fees, 0) end as quoted_total,
                 exists (select 1 from public.supplier_quotes accepted where accepted.request_id = q.request_id and accepted.status = 'accepted') as rfq_has_accepted_quote
          from public.supplier_quotes q
          join public.procurement_requests r on r.id = q.request_id
          join public.business_organization_members m on m.organization_id = r.buyer_organization_id
          join public.supplier_quote_items i on i.quote_id = q.id
+         left join public.business_purchase_order_drafts po on po.quote_id = q.id
          where q.status <> 'draft' and m.user_id = $1 and m.role = 'owner'
          order by q.submitted_at desc, q.id limit 100`, [user.id]);
       await client.query('commit');
@@ -141,6 +145,51 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
          from public.procurement_requests r where r.id = $1`, [invitation.request_id, user.id, invitation.id]);
       await client.query('commit');
       return json(res, 201, { ok: true, invitation });
+    }
+
+    if (draftPurchaseOrder) {
+      const result = await client.query(
+        `insert into public.business_purchase_order_drafts
+           (reference, quote_id, request_id, buyer_organization_id, supplier_organization_id, created_by, snapshot)
+         select 'DPO-' || upper(replace(q.id::text, '-', '')), q.id, r.id, o.id, q.supplier_organization_id, $2,
+                jsonb_build_object(
+                  'buyer_name', o.name, 'buyer_legal_name', o.legal_name, 'supplier_name', q.supplier_name_snapshot,
+                  'rfq_reference', r.reference, 'quote_version', q.revision_number, 'quote_accepted_at', q.buyer_decision_at,
+                  'currency', q.quote_currency, 'subtotal', q.subtotal::text, 'delivery_charge', q.shipping_amount::text,
+                  'other_fees', q.other_fees::text,
+                  'total', case when q.shipping_amount is not null then (q.subtotal + q.shipping_amount + coalesce(q.other_fees, 0))::text end,
+                  'delivery_country', r.destination_country, 'delivery_detail', r.destination_detail,
+                  'lead_time_days', q.lead_time_days, 'supplier_note', q.supplier_note, 'items', lines.items
+                )
+         from public.supplier_quotes q
+         join public.procurement_requests r on r.id = q.request_id
+         join public.business_organizations o on o.id = r.buyer_organization_id
+         cross join lateral (
+           select jsonb_agg(jsonb_build_object('product', i.quoted_product_name, 'quantity', i.quantity::text,
+             'unit_price', i.unit_price::text) order by i.created_at, i.id) as items
+           from public.supplier_quote_items i where i.quote_id = q.id
+         ) lines
+         where q.id = $1 and q.status = 'accepted' and lines.items is not null
+           and public.novera_can_decide_quote(r.id)
+         on conflict (quote_id) do nothing
+         returning id, reference, quote_id, buyer_organization_id, created_at, snapshot`, [body.quoteId, user.id]);
+      const draft = result.rows[0];
+      if (!draft) {
+        const existing = await client.query(
+          `select d.reference, d.created_at, d.snapshot
+           from public.business_purchase_order_drafts d
+           join public.business_organization_members m on m.organization_id = d.buyer_organization_id
+           where d.quote_id = $1 and m.user_id = $2 and m.role = 'owner'`, [body.quoteId, user.id]);
+        await client.query('commit');
+        if (existing.rows[0]) return json(res, 200, { ok: true, draft: existing.rows[0] });
+        return json(res, 409, { ok: false, error: 'A buyer owner can create a draft purchase order from an accepted quote with line items.' });
+      }
+      await client.query(
+        `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id, event_data)
+         values ($1, $2, 'purchase_order.draft_created', 'purchase_order_draft', $3, $4::jsonb)`,
+        [draft.buyer_organization_id, user.id, draft.id, JSON.stringify({ quoteId: draft.quote_id, reference: draft.reference })]);
+      await client.query('commit');
+      return json(res, 201, { ok: true, draft: { reference: draft.reference, created_at: draft.created_at, snapshot: draft.snapshot } });
     }
 
     if (buyerDecision) {

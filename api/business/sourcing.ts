@@ -27,10 +27,13 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
   const unitPrice = typeof body.unitPrice === 'string' ? body.unitPrice.trim() : '';
   const note = typeof body.note === 'string' ? body.note.trim() : '';
   const leadTime = body.leadTime;
+  const delivery = typeof body.delivery === 'string' ? body.delivery.trim() : '';
+  const buyerDecision = req.method === 'POST' && body.action === 'decide';
   if (req.method === 'POST' && (reviewer
     ? !validId(body.requestId) || !validId(body.supplierId)
+    : buyerDecision ? !validId(body.quoteId) || !['accepted', 'rejected'].includes(body.decision) || note.length > 1000
     : body.action !== 'quote' || !validId(body.invitationId) || !currencies.has(currency) ||
-      !pricePattern.test(unitPrice) || Number(unitPrice) <= 0 ||
+      !pricePattern.test(delivery) || !pricePattern.test(unitPrice) || Number(unitPrice) <= 0 ||
       !Number.isInteger(leadTime) || leadTime < 0 || leadTime > 3650 || note.length > 1000)) {
     return json(res, 400, { ok: false, error: 'Provide a valid supplier invitation or quotation.' });
   }
@@ -66,7 +69,7 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
     if (req.method === 'GET' && view === 'supplier') {
       const invitations = await client.query(
         `select pi.id, r.reference, r.category, r.destination_country, r.requirements, i.product_name, i.quantity,
-                o.name as supplier_name, (q.id is not null) as quoted,
+                o.name as supplier_name, q.status as quote_status, q.buyer_decision_reason,
                 (r.status in ('submitted', 'sourcing') and pi.status in ('invited', 'viewed')) as accepting_quotes
          from public.procurement_invitations pi
          join public.procurement_requests r on r.id = pi.request_id
@@ -82,7 +85,10 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
     if (req.method === 'GET') {
       const quotes = await client.query(
         `select q.id, r.reference, q.supplier_name_snapshot, q.quote_currency, q.subtotal, q.lead_time_days,
-                q.supplier_note, i.quoted_product_name, i.quantity, i.unit_price
+                q.supplier_note, i.quoted_product_name, i.quantity, i.unit_price,
+                q.status, q.shipping_amount, q.other_fees, q.buyer_decision_at, q.buyer_decision_reason,
+                case when q.shipping_amount is not null then q.subtotal + q.shipping_amount + coalesce(q.other_fees, 0) end as quoted_total,
+                exists (select 1 from public.supplier_quotes accepted where accepted.request_id = q.request_id and accepted.status = 'accepted') as rfq_has_accepted_quote
          from public.supplier_quotes q
          join public.procurement_requests r on r.id = q.request_id
          join public.business_organization_members m on m.organization_id = r.buyer_organization_id
@@ -119,6 +125,28 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
       return json(res, 201, { ok: true, invitation });
     }
 
+    if (buyerDecision) {
+      const result = await client.query(
+        `update public.supplier_quotes q
+         set status = $2, buyer_decision_at = now(), buyer_decided_by = $3, buyer_decision_reason = $4, updated_at = now()
+         where q.id = $1 and q.status = 'submitted' and public.novera_can_decide_quote(q.request_id)
+           and ($2 <> 'accepted' or q.shipping_amount is not null or $5::boolean)
+         returning q.id, q.request_id, q.status`,
+        [body.quoteId, body.decision, user.id, note || null, body.acknowledgesUnitemisedDelivery === true]);
+      const saved = result.rows[0];
+      if (!saved) {
+        await client.query('rollback');
+        return json(res, 409, { ok: false, error: 'This quote can no longer be decided, or delivery details need acknowledgment. Refresh quotes and check its status.' });
+      }
+      await client.query(
+        `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id, event_data)
+         select r.buyer_organization_id, $2, 'quote.buyer_decided', 'supplier_quote', $3, $4::jsonb
+         from public.procurement_requests r where r.id = $1`,
+        [saved.request_id, user.id, saved.id, JSON.stringify({ decision: saved.status })]);
+      await client.query('commit');
+      return json(res, 200, { ok: true, decision: saved.status });
+    }
+
     const invitation = await client.query(
       `select pi.request_id, pi.supplier_organization_id, o.name, i.id as item_id,
               i.product_name, i.quantity
@@ -138,11 +166,11 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
     const result = await client.query(
       `insert into public.supplier_quotes
        (request_id, supplier_organization_id, submitted_by, quote_currency, subtotal, lead_time_days,
-        supplier_note, supplier_name_snapshot, status, submitted_at)
-       values ($1, $2, $3, $4, $5::numeric * $6::numeric, $7, $8, $9, 'submitted', now())
+        supplier_note, supplier_name_snapshot, shipping_amount, status, submitted_at)
+       values ($1, $2, $3, $4, $5::numeric * $6::numeric, $7, $8, $9, $10, 'submitted', now())
        on conflict (request_id, supplier_organization_id) do nothing returning id`,
       [selected.request_id, selected.supplier_organization_id, user.id, currency, unitPrice,
-        selected.quantity, leadTime, note || null, selected.name]);
+        selected.quantity, leadTime, note || null, selected.name, delivery]);
     if (!result.rowCount) {
       await client.query('commit');
       return json(res, 409, { ok: false, error: 'A quote has already been submitted for this invitation.' });
@@ -157,8 +185,11 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
        values ($1, $2, 'quote.submitted', 'supplier_quote', $3)`, [selected.supplier_organization_id, user.id, quoteId]);
     await client.query('commit');
     return json(res, 201, { ok: true, quoteId });
-  } catch {
+  } catch (error) {
     await client?.query('rollback').catch(() => undefined);
+    if (typeof error === 'object' && error !== null && 'constraint' in error && error.constraint === 'novera_one_accepted_quote_per_rfq') {
+      return json(res, 409, { ok: false, error: 'This RFQ already has an accepted quote.' });
+    }
     console.error('[Novera sourcing] Request could not be completed.');
     return json(res, 500, { ok: false, error: 'The sourcing service could not complete the request. Please try again.' });
   } finally {

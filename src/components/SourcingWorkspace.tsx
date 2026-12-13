@@ -101,7 +101,8 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
     try {
       await requestSourcing('supplier', {
         action: 'quote', invitationId: item.id, currency: String(fields.get('currency')),
-        unitPrice: String(fields.get('price')), leadTime: Number(fields.get('days')), note: String(fields.get('note')),
+        unitPrice: String(fields.get('price')), delivery: String(fields.get('delivery')),
+        leadTime: Number(fields.get('days')), note: String(fields.get('note')),
       });
       onQuote();
     } catch (e) {
@@ -115,7 +116,13 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
     <h3 className="font-semibold">{item.product_name} · {Number(item.quantity).toLocaleString()} units</h3>
     <p className="mt-1 break-all text-sm text-[#94A3B8]">{item.reference} · {item.supplier_name} · Delivery country {item.destination_country}</p>
     <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#CBD5E1]">{item.requirements}</p>
-    {item.quoted ? <p className="mt-3 text-sm text-[#C8F75A]">Quote submitted</p>
+    {item.quote_status ? <>
+      <p className="mt-3 text-sm text-[#C8F75A]">{
+        item.quote_status === 'accepted' ? 'Quote accepted by the buyer'
+          : item.quote_status === 'rejected' ? 'Quote declined by the buyer' : 'Quote submitted'
+      }</p>
+      {item.buyer_decision_reason && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{item.buyer_decision_reason}</p>}
+    </>
       : !item.accepting_quotes ? <p className="mt-3 text-sm text-[#94A3B8]">This RFQ is closed to new quotes.</p>
       : <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-3">
         <label className="text-sm">Currency
@@ -126,6 +133,10 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
         </label>
         <label className="text-sm">Unit price<input required name="price" inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={9} className={inputClass} /></label>
         <label className="text-sm">Delivery lead time (days)<input required name="days" type="number" min="0" max="3650" step="1" className={inputClass} /></label>
+        <label className="text-sm">Delivery charge
+          <input required name="delivery" inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={9} className={inputClass} />
+          <span className="mt-1 block text-xs text-[#94A3B8]">Enter 0 if delivery is included.</span>
+        </label>
         <label className="text-sm sm:col-span-3">Notes to buyer (optional)
           <textarea rows={3} maxLength={1000} name="note" className={inputClass} />
         </label>
@@ -154,23 +165,90 @@ export function SupplierInvitations() {
   </section>;
 }
 
+type Decision = 'accepted' | 'rejected';
+
+const formatMoney = (currency: string, value: string) =>
+  new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(value));
+
+function BuyerQuoteCard({ quote, onDecided }: { quote: BuyerQuote; onDecided: (decision: Decision) => void }) {
+  const [decision, setDecision] = useState<Decision | ''>('');
+  const [note, setNote] = useState('');
+  const [acknowledgesUnitemisedDelivery, setAcknowledgement] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const legacyDelivery = quote.shipping_amount === null;
+  const needsAcknowledgement = decision === 'accepted' && legacyDelivery;
+  const money = (value: string) => formatMoney(quote.quote_currency, value);
+
+  async function record(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!decision || (needsAcknowledgement && !acknowledgesUnitemisedDelivery)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await requestSourcing('buyer', { action: 'decide', quoteId: quote.id, decision, note, acknowledgesUnitemisedDelivery });
+      onDecided(decision);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not record your quote decision.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <article className={cardClass}>
+    <h4 className="font-semibold">{quote.supplier_name_snapshot || 'Supplier'} · {quote.quoted_product_name}</h4>
+    <p className="mt-1 break-all text-xs text-[#94A3B8]">{quote.reference}</p>
+    <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+      <div><dt className="text-[#94A3B8]">Product subtotal</dt><dd>{money(quote.subtotal)} · {money(quote.unit_price)} × {Number(quote.quantity).toLocaleString()}</dd></div>
+      <div><dt className="text-[#94A3B8]">Delivery charge</dt><dd>{legacyDelivery ? 'See supplier note' : money(quote.shipping_amount!)}</dd></div>
+      {quote.other_fees && Number(quote.other_fees) > 0 && <div><dt className="text-[#94A3B8]">Other fees</dt><dd>{money(quote.other_fees)}</dd></div>}
+      <div><dt className="text-[#94A3B8]">Quoted total</dt><dd>{quote.quoted_total ? money(quote.quoted_total) : 'Delivery not itemised'}</dd></div>
+      <div><dt className="text-[#94A3B8]">Delivery lead time</dt><dd>{quote.lead_time_days} days</dd></div>
+    </dl>
+    {quote.supplier_note && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{quote.supplier_note}</p>}
+    {quote.status === 'submitted' ? <form onSubmit={record} className="mt-4 space-y-3 border-t border-[#334155] pt-4">
+      <label className="block text-sm">Quote decision
+        <select className={inputClass} required value={decision} onChange={e => setDecision(e.target.value as Decision | '')}>
+          <option value="">Select a decision</option>
+          <option value="accepted" disabled={quote.rfq_has_accepted_quote}>Accept quote</option>
+          <option value="rejected">Decline quote</option>
+        </select>
+      </label>
+      {quote.rfq_has_accepted_quote && <p className="text-xs text-[#94A3B8]">This RFQ already has an accepted quote.</p>}
+      {needsAcknowledgement && <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" required checked={acknowledgesUnitemisedDelivery} onChange={e => setAcknowledgement(e.target.checked)} />
+        I reviewed the delivery details in the supplier note.
+      </label>}
+      <label className="block text-sm">Reason shown to the supplier (optional)
+        <textarea className={inputClass} rows={2} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} />
+      </label>
+      {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+      <button type="submit" className={buttonClass} disabled={busy || !decision || (needsAcknowledgement && !acknowledgesUnitemisedDelivery)}>
+        {busy ? 'Recording…' : 'Record decision'}
+      </button>
+    </form> : <div className="mt-4 border-t border-[#334155] pt-3">
+      <p className="text-sm font-semibold text-[#C8F75A]">{quote.status === 'accepted' ? 'Quote accepted' : quote.status === 'rejected' ? 'Quote declined' : quote.status}</p>
+      {quote.buyer_decision_at && <p className="mt-1 text-xs text-[#94A3B8]">{new Date(quote.buyer_decision_at).toLocaleDateString()}</p>}
+      {quote.buyer_decision_reason && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{quote.buyer_decision_reason}</p>}
+    </div>}
+  </article>;
+}
+
 export function BuyerQuotes() {
   const { data, loading, error, refresh } = useSourcing<{ quotes: BuyerQuote[] }>('buyer');
+  const [notice, setNotice] = useState('');
   return <section className="mt-6 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="font-semibold">Supplier quotes</h3>
       <button type="button" className="text-sm text-[#C8F75A] hover:underline" onClick={refresh} disabled={loading}>Refresh quotes</button>
     </div>
+    {notice && <p role="status" className="text-sm text-[#C8F75A]">{notice}</p>}
     {loading ? <p className="text-sm text-[#94A3B8]">Loading quotes…</p>
       : error ? <p role="alert" className="text-sm text-rose-200">{error}</p>
       : !data?.quotes.length ? <p className="text-sm text-[#94A3B8]">No supplier quotes received yet.</p>
-      : data.quotes.map(quote => <article key={quote.id} className={cardClass}>
-          <h4 className="font-semibold">{quote.supplier_name_snapshot || 'Supplier'} · {quote.quoted_product_name}</h4>
-          <p className="mt-1 break-all text-xs text-[#94A3B8]">{quote.reference}</p>
-          <p className="mt-2 text-sm text-[#CBD5E1]">
-            {quote.quote_currency} {quote.unit_price} per unit · {Number(quote.quantity).toLocaleString()} units · Subtotal {quote.quote_currency} {quote.subtotal} · Lead time {quote.lead_time_days} days
-          </p>
-          {quote.supplier_note && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#94A3B8]">{quote.supplier_note}</p>}
-        </article>)}
+      : data.quotes.map(quote => <BuyerQuoteCard key={quote.id} quote={quote} onDecided={decision => {
+          setNotice(decision === 'accepted' ? 'Quote accepted.' : 'Quote declined.');
+          refresh();
+        }} />)}
   </section>;
 }

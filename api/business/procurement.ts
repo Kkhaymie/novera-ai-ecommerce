@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { getName as getCountryName } from 'country-list';
 import { authenticatedUser, getPool, json, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
@@ -40,7 +41,7 @@ export default async function procurement(req: VercelRequest, res: VercelRespons
     return json(res, 400, { ok: false, error: 'Complete all required fields before submitting.' });
   }
 
-  let client;
+  let client: PoolClient | undefined;
   try {
     client = await getPool().connect();
     await client.query('begin');
@@ -97,12 +98,12 @@ export default async function procurement(req: VercelRequest, res: VercelRespons
       return json(res, 201, { ok: true, approval: approval.rows[0] });
     }
 
-    const findExisting = () => client.query(
+    const findExisting = (connection: PoolClient) => connection.query(
       `select r.reference from public.procurement_requests r
        join public.business_organization_members m on m.organization_id = r.buyer_organization_id
        where r.id = $1 and r.buyer_organization_id = $2 and r.created_by = $3
          and m.user_id = $3 and m.role = 'owner'`, [body.requestId, body.organizationId, user.id]);
-    const existing = await findExisting();
+    const existing = await findExisting(client);
     if (existing.rowCount) {
       await client.query('commit');
       return json(res, 200, { ok: true, reference: existing.rows[0].reference });
@@ -122,7 +123,7 @@ export default async function procurement(req: VercelRequest, res: VercelRespons
          and o.organization_type in ('buyer', 'both') and o.status in ('pending', 'active') and v.status = 'verified'
        on conflict (id) do nothing returning reference`, args);
     if (!inserted.rowCount) {
-      const retry = await findExisting();
+      const retry = await findExisting(client);
       await client.query('commit');
       if (retry.rowCount) return json(res, 200, { ok: true, reference: retry.rows[0].reference });
       return json(res, 403, { ok: false, error: 'Only the owner of a verified organisation with buying approval can submit an RFQ.' });

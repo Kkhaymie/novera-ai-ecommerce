@@ -32,12 +32,15 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
   const draftPurchaseOrder = req.method === 'POST' && body.action === 'draft-purchase-order';
   const approveOrder = req.method === 'POST' && body.action === 'approve-purchase-order';
   const issueOrder = req.method === 'POST' && body.action === 'issue-purchase-order';
-  const acknowledgeOrder = req.method === 'POST' && body.action === 'acknowledge-purchase-order';
+  const dispatchOrder = body.action === 'dispatch-purchase-order';
+  const receiveOrder = body.action === 'receive-purchase-order';
+  const updateDelivery = req.method === 'POST' &&
+    (body.action === 'acknowledge-purchase-order' || dispatchOrder || receiveOrder);
   const priorQuoteId = body.priorQuoteId ?? null;
   if (req.method === 'POST' && (reviewer
     ? !validId(body.requestId) || !validId(body.supplierId)
     : draftPurchaseOrder ? !validId(body.quoteId)
-    : approveOrder || issueOrder || acknowledgeOrder ? !validId(body.orderId)
+    : approveOrder || issueOrder || updateDelivery ? !validId(body.orderId)
     : buyerDecision ? !validId(body.quoteId) || !['accepted', 'rejected'].includes(body.decision) || note.length > 1000
     : body.action !== 'quote' || !validId(body.invitationId) ||
       (priorQuoteId !== null && !validId(priorQuoteId)) || !currencies.has(currency) ||
@@ -103,7 +106,7 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
          where pi.status in ('invited', 'viewed', 'responded') and public.novera_verified_supplier_actor(o.id)
          order by pi.invited_at desc, pi.id limit 50`);
       const orders = await client.query(
-        `select p.id, p.issued_reference, p.issued_at, p.snapshot, p.acknowledged_at
+        `select p.id, p.issued_reference, p.issued_at, p.snapshot, p.acknowledged_at, p.dispatched_at, p.received_at
          from public.business_purchase_order_drafts p
          where p.status = 'issued' and public.novera_verified_supplier_actor(p.supplier_organization_id)
          order by p.issued_at desc, p.id limit 50`);
@@ -117,7 +120,8 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
                 q.supplier_note, i.quoted_product_name, i.quantity, i.unit_price,
                 q.status, q.shipping_amount, q.other_fees, q.buyer_decision_at, q.buyer_decision_reason, q.revision_number,
                 case when po.id is not null then jsonb_build_object('id', po.id, 'reference', po.reference, 'created_at', po.created_at, 'snapshot', po.snapshot,
-                     'status', po.status, 'approved_at', po.approved_at, 'issued_at', po.issued_at, 'issued_reference', po.issued_reference, 'acknowledged_at', po.acknowledged_at) end as purchase_order_draft,
+                     'status', po.status, 'approved_at', po.approved_at, 'issued_at', po.issued_at, 'issued_reference', po.issued_reference, 'acknowledged_at', po.acknowledged_at,
+                     'dispatched_at', po.dispatched_at, 'received_at', po.received_at) end as purchase_order_draft,
                 case when q.shipping_amount is not null then q.subtotal + q.shipping_amount + coalesce(q.other_fees, 0) end as quoted_total,
                 exists (select 1 from public.supplier_quotes accepted where accepted.request_id = q.request_id and accepted.status = 'accepted') as rfq_has_accepted_quote
          from public.supplier_quotes q
@@ -182,11 +186,11 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
          where q.id = $1 and q.status = 'accepted' and lines.items is not null
            and public.novera_can_decide_quote(r.id)
          on conflict (quote_id) do nothing
-         returning id, reference, quote_id, buyer_organization_id, created_at, snapshot, status, approved_at, issued_at, issued_reference, acknowledged_at`, [body.quoteId, user.id]);
+         returning id, reference, quote_id, buyer_organization_id, created_at, snapshot, status, approved_at, issued_at, issued_reference, acknowledged_at, dispatched_at, received_at`, [body.quoteId, user.id]);
       const draft = result.rows[0];
       if (!draft) {
         const existing = await client.query(
-          `select d.id, d.reference, d.created_at, d.snapshot, d.status, d.approved_at, d.issued_at, d.issued_reference, d.acknowledged_at
+          `select d.id, d.reference, d.created_at, d.snapshot, d.status, d.approved_at, d.issued_at, d.issued_reference, d.acknowledged_at, d.dispatched_at, d.received_at
            from public.business_purchase_order_drafts d
            join public.business_organization_members m on m.organization_id = d.buyer_organization_id
            where d.quote_id = $1 and m.user_id = $2 and m.role = 'owner'`, [body.quoteId, user.id]);
@@ -202,32 +206,43 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
       return json(res, 201, { ok: true, draft: {
         id: draft.id, reference: draft.reference, created_at: draft.created_at, snapshot: draft.snapshot,
         status: draft.status, approved_at: draft.approved_at, issued_at: draft.issued_at, issued_reference: draft.issued_reference, acknowledged_at: draft.acknowledged_at,
+        dispatched_at: draft.dispatched_at, received_at: draft.received_at,
       } });
     }
 
-    if (acknowledgeOrder) {
+    if (updateDelivery) {
+      const stage = receiveOrder ? 'received' : dispatchOrder ? 'dispatched' : 'acknowledged';
+      const previousStage = receiveOrder ? 'dispatched' : dispatchOrder ? 'acknowledged' : 'issued';
+      const organization = receiveOrder ? 'buyer_organization_id' : 'supplier_organization_id';
+      const authorizedActor = receiveOrder ? 'public.novera_can_decide_quote(p.request_id)'
+        : 'public.novera_verified_supplier_actor(p.supplier_organization_id)';
       const result = await client.query(
         `update public.business_purchase_order_drafts p
-         set acknowledged_by = $2, acknowledged_at = now()
-         where p.id = $1 and p.status = 'issued' and p.acknowledged_at is null
-           and public.novera_verified_supplier_actor(p.supplier_organization_id)
-         returning p.id, p.supplier_organization_id, p.issued_reference, p.acknowledged_at`, [body.orderId, user.id]);
+         set ${stage}_by = $2, ${stage}_at = greatest(clock_timestamp(), p.${previousStage}_at)
+         where p.id = $1 and p.status = 'issued' and p.${stage}_at is null
+           and p.${previousStage}_at is not null and ${authorizedActor}
+         returning p.id, p.${organization} as organization_id, p.issued_reference,
+                   p.acknowledged_at, p.dispatched_at, p.received_at`, [body.orderId, user.id]);
       const order = result.rows[0];
       if (!order) {
         const existing = await client.query(
-          `select p.acknowledged_at from public.business_purchase_order_drafts p
-           where p.id = $1 and p.status = 'issued' and public.novera_verified_supplier_actor(p.supplier_organization_id)`,
+          `select p.acknowledged_at, p.dispatched_at, p.received_at
+           from public.business_purchase_order_drafts p
+           where p.id = $1 and p.status = 'issued' and ${authorizedActor}`,
           [body.orderId]);
         await client.query('commit');
-        if (existing.rows[0]?.acknowledged_at) return json(res, 200, { ok: true, acknowledged_at: existing.rows[0].acknowledged_at });
-        return json(res, 409, { ok: false, error: 'This purchase order is unavailable for supplier acknowledgement.' });
+        const current = existing.rows[0];
+        if (current?.[`${stage}_at`]) return json(res, 200, { ok: true, ...current });
+        return json(res, 409, { ok: false, error: 'This purchase order is unavailable for that step. Refresh to check its status.' });
       }
       await client.query(
         `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id, event_data)
-         values ($1, $2, 'purchase_order.acknowledged', 'purchase_order', $3, $4::jsonb)`,
-        [order.supplier_organization_id, user.id, order.id, JSON.stringify({ reference: order.issued_reference })]);
+         values ($1, $2, $3, 'purchase_order', $4, $5::jsonb)`,
+        [order.organization_id, user.id, `purchase_order.${stage}`, order.id, JSON.stringify({ reference: order.issued_reference })]);
       await client.query('commit');
-      return json(res, 200, { ok: true, acknowledged_at: order.acknowledged_at });
+      return json(res, 200, {
+        ok: true, acknowledged_at: order.acknowledged_at, dispatched_at: order.dispatched_at, received_at: order.received_at,
+      });
     }
 
     if (approveOrder || issueOrder) {
@@ -236,19 +251,19 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
           `update public.business_purchase_order_drafts p
            set status = 'approved', approved_by = $2, approved_at = now()
            where p.id = $1 and p.status = 'draft' and public.novera_can_decide_quote(p.request_id)
-           returning id, quote_id, buyer_organization_id, reference, created_at, snapshot, status, approved_at, issued_at, issued_reference, acknowledged_at`,
+           returning id, quote_id, buyer_organization_id, reference, created_at, snapshot, status, approved_at, issued_at, issued_reference, acknowledged_at, dispatched_at, received_at`,
           [body.orderId, user.id])
         : await client.query(
           `update public.business_purchase_order_drafts p
            set status = 'issued', issued_by = $2, issued_at = now(), issued_reference = 'PO-' || substring(p.reference from 5)
            where p.id = $1 and p.status = 'approved' and public.novera_can_decide_quote(p.request_id)
              and p.snapshot->>'total' is not null
-           returning id, quote_id, buyer_organization_id, reference, created_at, snapshot, status, approved_at, issued_at, issued_reference, acknowledged_at`,
+           returning id, quote_id, buyer_organization_id, reference, created_at, snapshot, status, approved_at, issued_at, issued_reference, acknowledged_at, dispatched_at, received_at`,
           [body.orderId, user.id]);
       const order = result.rows[0];
       if (!order) {
         const existing = await client.query(
-          `select p.id, p.reference, p.created_at, p.snapshot, p.status, p.approved_at, p.issued_at, p.issued_reference, p.acknowledged_at
+          `select p.id, p.reference, p.created_at, p.snapshot, p.status, p.approved_at, p.issued_at, p.issued_reference, p.acknowledged_at, p.dispatched_at, p.received_at
            from public.business_purchase_order_drafts p
            join public.business_organization_members m on m.organization_id = p.buyer_organization_id
            where p.id = $1 and m.user_id = $2 and m.role = 'owner'`, [body.orderId, user.id]);
@@ -268,6 +283,7 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
       return json(res, 200, { ok: true, order: {
         id: order.id, reference: order.reference, created_at: order.created_at, snapshot: order.snapshot,
         status: order.status, approved_at: order.approved_at, issued_at: order.issued_at, issued_reference: order.issued_reference, acknowledged_at: order.acknowledged_at,
+        dispatched_at: order.dispatched_at, received_at: order.received_at,
       } });
     }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   requestSourcing, type BuyerQuote, type Invitation, type SourcingRequest, type PurchaseOrderDraft, type PurchaseOrderSnapshot, type IssuedPurchaseOrder,
+  type PurchaseOrderDelivery, type PurchaseOrderDeliveryAction,
   type SupplierInvitation, type SupplierOption,
 } from '../lib/business-sourcing';
 
@@ -158,42 +159,58 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
   </article>;
 }
 
-function ReceiptStatus({ acknowledgedAt }: { acknowledgedAt: string | null }) {
-  return acknowledgedAt
-    ? <p role="status" className="text-sm font-semibold text-[#C8F75A]">Acknowledged · {new Date(acknowledgedAt).toLocaleString()}</p>
-    : <p className="text-sm text-[#94A3B8]">Awaiting supplier acknowledgement</p>;
-}
-
-function IssuedOrderCard({ order }: { order: IssuedPurchaseOrder }) {
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+function OrderDelivery({ order, view }: {
+  order: PurchaseOrderDelivery & { id: string }; view: 'buyer' | 'supplier';
+}) {
+  const [saved, setSaved] = useState<PurchaseOrderDelivery | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const acknowledgedAt = order.acknowledged_at ?? savedAt;
+  const acknowledgedAt = order.acknowledged_at ?? saved?.acknowledged_at;
+  const dispatchedAt = order.dispatched_at ?? saved?.dispatched_at;
+  const receivedAt = order.received_at ?? saved?.received_at;
 
-  async function acknowledge() {
+  async function update(action: PurchaseOrderDeliveryAction) {
     setBusy(true);
     setError('');
     try {
-      const result = await requestSourcing<{ acknowledged_at: string }>(
-        'supplier', { action: 'acknowledge-purchase-order', orderId: order.id },
-      );
-      setSavedAt(result.acknowledged_at);
+      setSaved(await requestSourcing<PurchaseOrderDelivery>(view, { action, orderId: order.id }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not acknowledge the purchase order.');
+      setError(e instanceof Error ? e.message : 'Could not update delivery status.');
     } finally {
       setBusy(false);
     }
   }
 
+  return <div className="space-y-2">
+    {acknowledgedAt
+      ? <DeliveryStatus label="Acknowledged" at={acknowledgedAt} />
+      : <p className="text-sm text-[#94A3B8]">Awaiting supplier acknowledgement</p>}
+    {acknowledgedAt && (dispatchedAt
+      ? <DeliveryStatus label="Dispatched" at={dispatchedAt} />
+      : <p className="text-sm text-[#94A3B8]">Awaiting supplier dispatch</p>)}
+    {dispatchedAt && (receivedAt
+      ? <DeliveryStatus label="Received" at={receivedAt} />
+      : <p className="text-sm text-[#94A3B8]">Awaiting buyer receipt confirmation</p>)}
+    {view === 'supplier' && !acknowledgedAt && <button type="button" className={buttonClass} disabled={busy}
+      onClick={() => void update('acknowledge-purchase-order')}>{busy ? 'Acknowledging…' : 'Acknowledge receipt'}</button>}
+    {view === 'supplier' && acknowledgedAt && !dispatchedAt && <button type="button" className={buttonClass} disabled={busy}
+      onClick={() => void update('dispatch-purchase-order')}>{busy ? 'Recording dispatch…' : 'Mark as dispatched'}</button>}
+    {view === 'buyer' && dispatchedAt && !receivedAt && <button type="button" className={buttonClass} disabled={busy}
+      onClick={() => void update('receive-purchase-order')}>{busy ? 'Confirming receipt…' : 'Confirm delivery received'}</button>}
+    {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+  </div>;
+}
+
+function DeliveryStatus({ label, at }: { label: string; at: string }) {
+  return <p role="status" className="text-sm font-semibold text-[#C8F75A]">{label} · {new Date(at).toLocaleString()}</p>;
+}
+
+function IssuedOrderCard({ order }: { order: IssuedPurchaseOrder }) {
   return <article className={cardClass + ' space-y-3'}>
     <h4 className="break-all font-semibold text-[#C8F75A]">{order.issued_reference}</h4>
     <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview</p>
     <PurchaseOrderDetails order={order.snapshot} />
-    {acknowledgedAt ? <ReceiptStatus acknowledgedAt={acknowledgedAt} />
-      : <button type="button" className={buttonClass} disabled={busy} onClick={() => void acknowledge()}>
-        {busy ? 'Acknowledging…' : 'Acknowledge receipt'}
-      </button>}
-    {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+    <OrderDelivery order={order} view="supplier" />
   </article>;
 }
 
@@ -308,7 +325,7 @@ function DraftPurchaseOrder({ quote }: { quote: BuyerQuote }) {
     </>}
     {order.status === 'issued' && order.issued_at && <>
       <p className="text-xs text-[#94A3B8]">Issued {new Date(order.issued_at).toLocaleDateString()} in Preview.</p>
-      <ReceiptStatus acknowledgedAt={order.acknowledged_at} />
+      <OrderDelivery order={order} view="buyer" />
     </>}
     {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
   </section>;

@@ -1,12 +1,10 @@
-import { authenticatedUser, getPool, json, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
+import { authenticatedUser, businessEnabled, getPool, json, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 export default async function verification(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
-  if (process.env.VERCEL_ENV !== 'preview') {
-    return json(res, 404, { ok: false, error: 'Verification is available in Novera Preview.' });
-  }
+  if (!businessEnabled()) return json(res, 404, { ok: false, error: 'Verification is unavailable on this deployment.' });
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
     return json(res, 405, { ok: false, error: 'Method not allowed.' });

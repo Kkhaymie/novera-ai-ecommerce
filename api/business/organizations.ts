@@ -1,7 +1,9 @@
 import { getName as getCountryName } from 'country-list';
-import { authenticatedUser, getPool, json, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
+import { authenticatedUser, businessEnabled, getPool, json, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!businessEnabled()) return json(res, 404, { ok: false, error: 'Business services are unavailable on this deployment.' });
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
     return json(res, 405, { ok: false, error: 'Method not allowed.' });

@@ -30,13 +30,34 @@ export async function authenticatedUser(req: VercelRequest) {
   }
 }
 
+export function businessEnabled() {
+  return process.env.VERCEL_ENV === 'preview'
+    || (process.env.VERCEL_ENV === 'production' && process.env.NOVERA_BUSINESS_ENABLED === 'true');
+}
+
 export function getPool() {
-  if (!process.env.DATABASE_URL) throw new Error('Preview database connection is not configured.');
-  pool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 3, ssl: { rejectUnauthorized: false } });
+  if (pool) return pool;
+
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error('Business database connection is not configured.');
+
+  if (process.env.VERCEL_ENV === 'production') {
+    const connection = new URL(connectionString);
+    if (connection.searchParams.getAll('sslmode').length !== 1
+        || connection.searchParams.get('sslmode') !== 'verify-full'
+        || process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+      throw new Error('The production business database requires sslmode=verify-full.');
+    }
+    pool = new Pool({ connectionString, max: 3, ssl: true });
+  } else {
+    pool = new Pool({ connectionString, max: 3, ssl: { rejectUnauthorized: false } });
+  }
   return pool;
 }
 
-
 export function reviewerAllowed(subject: string) {
-  return (process.env.NOVERA_PREVIEW_REVIEWER_IDS || '').split(',').map(id => id.trim()).includes(subject);
+  const ids = process.env.VERCEL_ENV === 'production'
+    ? process.env.NOVERA_REVIEWER_IDS
+    : process.env.NOVERA_PREVIEW_REVIEWER_IDS;
+  return (ids || '').split(',').map(id => id.trim()).includes(subject);
 }

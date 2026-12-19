@@ -4,7 +4,15 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 export default async function verification(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!businessEnabled()) return json(res, 404, { ok: false, error: 'Verification is unavailable on this deployment.' });
+  const view = new URL(req.url || '/', 'https://novera.invalid').searchParams.get('view');
+  const stagedQueue = process.env.VERCEL_ENV === 'production'
+    && process.env.VERCEL_GIT_COMMIT_REF === 'feature/production-reviewer-check'
+    && Boolean(process.env.VERCEL_URL)
+    && req.headers.host === process.env.VERCEL_URL
+    && req.method === 'GET' && view === 'queue';
+  if (!stagedQueue && !businessEnabled()) {
+    return json(res, 404, { ok: false, error: 'Verification is unavailable on this deployment.' });
+  }
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
     return json(res, 405, { ok: false, error: 'Method not allowed.' });
@@ -14,7 +22,7 @@ export default async function verification(req: VercelRequest, res: VercelRespon
   if (!user) return json(res, 401, { ok: false, error: 'Sign in to Novera to continue.' });
   const body = req.body ?? {};
   const review = req.method === 'GET'
-    ? new URL(req.url || '/', 'https://novera.invalid').searchParams.get('view') === 'queue'
+    ? view === 'queue'
     : body.action === 'decide';
   if (review && !reviewerAllowed(user.id)) {
     return json(res, 403, { ok: false, error: 'This Novera account has no reviewer access.' });
@@ -36,6 +44,17 @@ export default async function verification(req: VercelRequest, res: VercelRespon
     await client.query("select set_config('app.user_id', $1, true), set_config('app.verification_reviewer', $2, true)", [user.id, review ? 'on' : 'off']);
 
     if (req.method === 'GET') {
+      if (stagedQueue) {
+        const { rows } = await client.query(
+          `select current_user = 'novera_commerce_app'
+                  and not r.rolsuper and not r.rolbypassrls
+                  and c.relrowsecurity and c.relforcerowsecurity as ready
+           from pg_catalog.pg_roles r cross join pg_catalog.pg_class c
+           where r.rolname = current_user and c.oid = 'public.merchant_verification_cases'::regclass`,
+        );
+        if (rows[0]?.ready !== true) throw new Error('Unexpected production database permissions.');
+      }
+
       const result = review
         ? await client.query(
           `select c.id, c.organization_id, c.organization_snapshot, c.submitted_at

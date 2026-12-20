@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { NOVERA_CATALOGUE_PRODUCTS, NOVERA_MARKETS } from '../data/catalogue';
+import { DEFAULT_STOREFRONT_MARKET } from '../data/globalMarkets';
 import { convertUsd, getUsdRates, formatMoney } from '../services/currency';
 import {
   CartItem,
@@ -158,29 +159,28 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    return 'NG';
+    return DEFAULT_STOREFRONT_MARKET.code;
   });
 
   const selectedMarket = useMemo(() => {
-    return NOVERA_MARKETS.find((m) => m.code === selectedCountryCode) || NOVERA_MARKETS[0];
+    return NOVERA_MARKETS.find((m) => m.code === selectedCountryCode) ?? DEFAULT_STOREFRONT_MARKET;
   }, [selectedCountryCode]);
 
   const setSelectedCountryCode = useCallback(
     (code: CountryCode) => {
-      if (!NOVERA_MARKETS.some((m) => m.code === code)) return;
-      setSelectedCountryCodeState(code);
+      const market = code === DEFAULT_STOREFRONT_MARKET.code
+        ? DEFAULT_STOREFRONT_MARKET
+        : NOVERA_MARKETS.find((item) => item.code === code);
+      if (!market) return;
+
+      setSelectedCountryCodeState(market.code);
       try {
-        localStorage.setItem(STORAGE_KEYS.COUNTRY, code);
+        if (market.code) localStorage.setItem(STORAGE_KEYS.COUNTRY, market.code);
+        else localStorage.removeItem(STORAGE_KEYS.COUNTRY);
       } catch {
-        // ignore
+        // The selection still applies for the current page session.
       }
-      const market = NOVERA_MARKETS.find((m) => m.code === code);
-      if (market) {
-        pushToast(
-          `Market set to ${market.name} (${market.currency})`,
-          'USD is the catalogue reference currency; prices follow your selected market.'
-        );
-      }
+      pushToast(`Market set to ${market.name} (${market.currency})`);
     },
     [pushToast]
   );
@@ -406,8 +406,9 @@ export function CommerceProvider({ children }: { children: React.ReactNode }) {
               Accept: 'application/json',
             },
             body: JSON.stringify({
-              message: `[Store context: selected country ${selectedMarket.name} (${selectedCountryCode}); preferred display currency ${selectedMarket.currency}; catalogue reference currency USD. ${(() => {
-                const rate = selectedMarket.currency === 'USD' ? 1 : exchangeRates[selectedMarket.currency];
+              message: `[Store context: selected country ${selectedCountryCode ? `${selectedMarket.name} (${selectedCountryCode})` : 'not selected'}; preferred display currency ${selectedMarket.currency}; catalogue reference currency USD. ${(() => {
+                if (selectedMarket.currency === 'USD') return 'Use USD reference prices.';
+                const rate = exchangeRates[selectedMarket.currency];
                 const updated = ratesUpdatedAt ? Date.parse(ratesUpdatedAt) : NaN;
                 const fresh = Number.isFinite(rate) && rate > 0 && Number.isFinite(updated) &&
                   Date.now() - updated >= 0 && Date.now() - updated < 48 * 60 * 60 * 1000;

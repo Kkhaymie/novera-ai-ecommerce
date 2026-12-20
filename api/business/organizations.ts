@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { getName as getCountryName } from 'country-list';
-import { authenticatedUser, businessEnabled, getPool, json, pilotParticipantAllowed, productionPilotRole, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
+import { authenticatedUser, businessEnabled, getPool, businessInvitationsEnabled, invitedParticipantRole, json, pilotParticipantAllowed, productionPilotRole, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
@@ -13,16 +13,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const user = await authenticatedUser(req);
   if (!user) return json(res, 401, { ok: false, error: 'Your Novera session could not be verified. Please sign in again.' });
 
-  if (!pilotParticipantAllowed(user.id)) {
+  const legacyAccess = pilotParticipantAllowed(user.id);
+  if (!legacyAccess && !businessInvitationsEnabled()) {
     return json(res, 403, { ok: false, error: 'This account is not enrolled for that part of the Novera Business pilot.' });
   }
-  const pilotRole = productionPilotRole(user.id);
 
   let client: PoolClient | undefined;
   try {
     client = await getPool().connect();
     await client.query('begin');
-    await client.query("select set_config('app.user_id', $1, true)", [user.id]);
+    await client.query("select set_config('app.user_id', $1, true), set_config('app.verification_reviewer', 'off', true)", [user.id]);
+    const pilotRole = productionPilotRole(user.id) ?? await invitedParticipantRole(client, user.id);
+    if (!legacyAccess && !pilotRole) {
+      const invitation = req.method === 'GET'
+        ? (await client.query('select id, business_role from public.novera_pending_onboarding_invitation()')).rows[0]
+        : undefined;
+      await client.query('commit');
+      return invitation
+        ? json(res, 200, { ok: true, invitation })
+        : json(res, 403, { ok: false, error: 'This account needs a business invitation. Ask a Novera reviewer to invite your verified sign-in email.' });
+    }
 
     if (req.method === 'GET') {
       const result = await client.query(

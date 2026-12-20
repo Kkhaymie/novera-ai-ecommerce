@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { getName as getCountryName } from 'country-list';
-import { authenticatedUser, businessEnabled, getPool, json, pilotParticipantAllowed, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
+import { authenticatedUser, businessEnabled, getPool, invitedParticipantAllowed, businessInvitationsEnabled, json, pilotParticipantAllowed, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -24,7 +24,8 @@ export default async function procurement(req: VercelRequest, res: VercelRespons
   if (review && !reviewerAllowed(user.id)) {
     return json(res, 403, { ok: false, error: 'This account has no commercial reviewer access.' });
   }
-  if (!review && !pilotParticipantAllowed(user.id, 'buyer')) {
+  const legacyAccess = review || pilotParticipantAllowed(user.id, 'buyer');
+  if (!legacyAccess && !businessInvitationsEnabled()) {
     return json(res, 403, { ok: false, error: 'This account is not enrolled for that part of the Novera Business pilot.' });
   }
 
@@ -49,6 +50,10 @@ export default async function procurement(req: VercelRequest, res: VercelRespons
     client = await getPool().connect();
     await client.query('begin');
     await client.query("select set_config('app.user_id', $1, true), set_config('app.verification_reviewer', $2, true)", [user.id, review ? 'on' : 'off']);
+    if (!legacyAccess && !await invitedParticipantAllowed(client, user.id, 'buyer')) {
+      await client.query('rollback');
+      return json(res, 403, { ok: false, error: 'This account is not enrolled for that part of the Novera Business pilot.' });
+    }
 
     if (req.method === 'GET') {
       if (review) {

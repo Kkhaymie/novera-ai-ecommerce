@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Loader2, ShieldCheck, Store } from 'lucide-react';
 import { SupplierInvitations } from '../components/SourcingWorkspace';
 import { BuyerRequests } from '../components/BuyerRequests';
+import { requestBusinessInvitations, type PendingBusinessInvitation } from '../lib/business-invitations';
 import { getNeonBearerToken } from '../lib/neon-auth';
 import { requestVerification, type VerificationCase } from '../lib/business-verification';
 import { getData as getCountryData } from 'country-list';
@@ -135,6 +136,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const [primarySearch,setPrimarySearch] = useState('Nigeria');
   const [marketsSearch,setMarketsSearch] = useState('');
   const [loading,setLoading] = useState(true);
+  const [invitation, setInvitation] = useState<PendingBusinessInvitation | null>(null);
   const [workspaceAvailable, setWorkspaceAvailable] = useState(false);
   const [pilotRole, setPilotRole] = useState<'buyer'|'supplier'|null>(null);
   const [saving,setSaving] = useState(false);
@@ -146,7 +148,7 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
   const [submittingVerification, setSubmittingVerification] = useState<string | null>(null);
 
   const load = async () => {
-    setLoading(true); setError('');
+    setLoading(true); setError(''); setInvitation(null); setWorkspaceAvailable(false);
     try {
       const token = await getNeonBearerToken();
       const response = await fetch('/api/business/organizations',{headers:{Authorization:`Bearer ${token}`}});
@@ -157,7 +159,12 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
       if (response.status === 401) { navigate('/auth'); return; }
       if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load your business organisations.');
       setOrganizations(data.organizations || []);
+      if (data.invitation) {
+        setInvitation(data.invitation);
+        return;
+      }
       setWorkspaceAvailable(true);
+      setPilotRole(null);
       if (data.pilotRole === 'buyer' || data.pilotRole === 'supplier') {
         setPilotRole(data.pilotRole);
         setOrganizationType(data.pilotRole);
@@ -166,6 +173,20 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
+
+  async function acceptInvitation() {
+    if (!invitation) return;
+    setSaving(true);
+    setError('');
+    try {
+      await requestBusinessInvitations({ action: 'accept', id: invitation.id });
+      await load();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not accept the business invitation.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     if (loading || !organizations.some(org => org.role === 'owner')) return;
@@ -232,7 +253,15 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
           <a className="underline" href="/auth">Manage sign-in</a>
           <a className="underline" href="/business/operations#verification">Reviewer workspace</a>
         </div>
-        {!workspaceAvailable ? <p role={loading ? 'status' : 'alert'} className="mt-4 text-sm text-slate-300">
+        {invitation ? <div className="mt-5 space-y-3">
+          <h2 className="text-xl font-bold">Business invitation</h2>
+          <p className="text-sm text-slate-300">You’ve been invited to join Novera Business as a {invitation.business_role}.</p>
+          {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+          <button type="button" disabled={saving} onClick={() => void acceptInvitation()}
+            className="rounded-lg bg-[#087F5B] px-4 py-2 text-sm font-semibold disabled:opacity-60">
+            {saving ? 'Accepting invitation…' : 'Accept business invitation'}
+          </button>
+        </div> : !workspaceAvailable ? <p role={loading ? 'status' : 'alert'} className="mt-4 text-sm text-slate-300">
           {loading ? 'Checking business access…' : error}
         </p> : (!pilotRole || organizations.length === 0) && <>
         <p className="mt-3 max-w-2xl text-sm leading-7 text-[#CBD5E1]">Your Novera login identifies you. Your organisation profile establishes the business you represent. The account creating an organisation becomes its Owner.</p>

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 export type VercelRequest = IncomingMessage & { method?: string; body?: any };
@@ -30,7 +30,11 @@ export async function authenticatedUser(req: VercelRequest) {
   }
 }
 
-type PilotRole = 'buyer' | 'supplier';
+export type PilotRole = 'buyer' | 'supplier';
+
+export function businessInvitationsEnabled() {
+  return process.env.NOVERA_BUSINESS_INVITATIONS_ENABLED === 'true';
+}
 
 function pilotAccounts() {
   const buyer = process.env.NOVERA_PILOT_BUYER_ID?.trim();
@@ -56,9 +60,23 @@ export function productionPilotRole(subject: string): PilotRole | null {
 }
 
 export function pilotParticipantAllowed(subject: string, role?: PilotRole) {
-  if (process.env.VERCEL_ENV === 'preview') return true;
+  if (process.env.VERCEL_ENV === 'preview') return !businessInvitationsEnabled();
   const assigned = productionPilotRole(subject);
   return assigned !== null && (role === undefined || role === assigned);
+}
+
+export async function invitedParticipantRole(client: PoolClient, subject: string): Promise<PilotRole | null> {
+  if (!businessInvitationsEnabled() || productionPilotRole(subject) || reviewerAllowed(subject)) return null;
+  const result = await client.query<{ business_role: PilotRole }>(
+    'select business_role from public.business_onboarding_invitations where accepted_by = $1 and revoked_at is null',
+    [subject],
+  );
+  return result.rows[0]?.business_role ?? null;
+}
+
+export async function invitedParticipantAllowed(client: PoolClient, subject: string, role?: PilotRole) {
+  const assigned = await invitedParticipantRole(client, subject);
+  return assigned !== null && (role === undefined || assigned === role);
 }
 
 export function getPool() {

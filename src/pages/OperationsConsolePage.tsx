@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { SourcingOperations } from '../components/SourcingWorkspace';
 import { BuyingApprovalQueue } from '../components/BuyingApprovalQueue';
+import { BusinessInvitations } from '../components/BusinessInvitations';
 import { VerificationQueue } from '../components/VerificationQueue';
 
 const sections = [
   { id: 'verification', label: 'Verification queue', View: VerificationQueue },
   { id: 'merchants', label: 'Buying approvals', View: BuyingApprovalQueue },
+  { id: 'invitations', label: 'Business invitations', View: BusinessInvitations },
   { id: 'procurement', label: 'Procurement & RFQs', View: SourcingOperations },
 ] as const;
 

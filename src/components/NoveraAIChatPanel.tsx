@@ -11,7 +11,7 @@ import {
   Info,
 } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext';
-import { NOVERA_AI_SUGGESTED_PROMPTS, formatCurrencyAmount } from '../data/catalogue';
+import { NOVERA_AI_SUGGESTED_PROMPTS } from '../data/catalogue';
 import { SafeMarkdown } from './SafeMarkdown';
 import { getNormalizedAvailabilityStatus } from './AvailabilityBadge';
 
@@ -30,6 +30,7 @@ export function NoveraAIChatPanel({ embedded = false }: NoveraAIChatPanelProps) 
     retryFailedMessage,
     clearChatHistory,
     selectedMarket,
+    formatProductPrice,
     navigate,
   } = useCommerce();
 
@@ -103,7 +104,7 @@ export function NoveraAIChatPanel({ embedded = false }: NoveraAIChatPanelProps) 
           <div className="min-w-0">
             <h2 className="text-xs font-bold text-white truncate">Novera AI</h2>
             <p className="text-[11px] text-[#94A3B8] truncate">
-              Market: {selectedMarket.name} ({selectedMarket.currency}) · Base prices in NGN
+              Market: {selectedMarket.name} ({selectedMarket.currency}) · Catalogue reference prices in USD
             </p>
           </div>
         </div>
@@ -233,9 +234,7 @@ export function NoveraAIChatPanel({ embedded = false }: NoveraAIChatPanelProps) 
                             </div>
                             {prod.price !== undefined && (
                               <div className="text-xs font-mono-tabular text-[#C8F75A] font-semibold">
-                                {typeof prod.price === 'number'
-                                  ? formatCurrencyAmount(prod.price, prod.currency || 'NGN')
-                                  : String(prod.price)}
+                                {matchedCatItem ? formatProductPrice(matchedCatItem.price) : (typeof prod.price === 'number' ? `${prod.price.toLocaleString()} ${prod.currency || 'USD'}` : String(prod.price))}
                               </div>
                             )}
                           </div>

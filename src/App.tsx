@@ -20,6 +20,7 @@ import {
   WishlistPage,
   OrdersPage,
 } from './pages/CommercePages';
+import { CheckoutPage } from './pages/CheckoutPage';
 import { InfoPolicyPage } from './pages/InfoPolicyPages';
 import { BusinessOnboardingPage } from './pages/BusinessOnboardingPage';
 import { OperationsConsolePage } from './pages/OperationsConsolePage';
@@ -49,6 +50,7 @@ function RouterView() {
   if (currentPath === '/ai-assistant') {
     return <AIAssistantPage />;
   }
+  if (currentPath === '/checkout') return <CheckoutPage />;
   if (currentPath === '/cart') {
     return <CartPage />;
   }

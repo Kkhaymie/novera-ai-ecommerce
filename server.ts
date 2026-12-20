@@ -3,6 +3,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import rates from './api/rates.js';
 
 dotenv.config();
 
@@ -392,6 +393,8 @@ async function handleChatProxy(req: Request, res: Response) {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '32kb' }));
+
+  app.get('/api/rates', rates);
 
   app.post('/api/chat', handleChatProxy);
   app.post('/api/novera-ai', handleChatProxy);

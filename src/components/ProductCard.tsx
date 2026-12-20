@@ -1,6 +1,5 @@
 import React from 'react';
 import { NoveraProduct } from '../types/commerce';
-import { formatCurrencyAmount } from '../data/catalogue';
 import { useCommerce } from '../context/CommerceContext';
 import { ResilientImage } from './ResilientImage';
 import { AvailabilityBadge } from './AvailabilityBadge';
@@ -10,7 +9,14 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product }: ProductCardProps) {
-  const { navigate } = useCommerce();
+  const { navigate, formatProductPrice, selectedMarket, ratesUpdatedAt, exchangeRates } = useCommerce();
+  const localRateReady = selectedMarket.currency === 'USD' || (
+    !!ratesUpdatedAt &&
+    Number.isFinite(Date.parse(ratesUpdatedAt)) &&
+    Date.now() - Date.parse(ratesUpdatedAt) < 48 * 60 * 60 * 1000 &&
+    Number.isFinite(exchangeRates[selectedMarket.currency]) &&
+    exchangeRates[selectedMarket.currency] > 0
+  );
 
   const handleViewDetails = () => {
     navigate(`/product/${product.id}`);
@@ -38,7 +44,7 @@ export function ProductCard({ product }: ProductCardProps) {
         <AvailabilityBadge availability={product.availability} variant="card" />
       </div>
 
-      {/* Clean, Minimal Card Body: Brand, Product Name, Price in NGN, One Clear Action */}
+      {/* Clean, Minimal Card Body: Brand, Product Name, {localRateReady ? `Price in ${selectedMarket.currency}` : `USD reference price · ${selectedMarket.currency} rate pending`}, One Clear Action */}
       <div className="flex flex-col flex-1 p-5 justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs font-medium text-[#94A3B8] truncate">
@@ -52,10 +58,10 @@ export function ProductCard({ product }: ProductCardProps) {
         <div className="pt-3 border-t border-[#1E293B]/80 flex items-center justify-between gap-3">
           <div>
             <span className="block text-lg font-bold text-white font-mono-tabular leading-none">
-              {formatCurrencyAmount(product.price, 'NGN')}
+              {formatProductPrice(product.price)}
             </span>
             <span className="text-[10px] text-[#64748B] font-medium">
-              Price in NGN
+              {localRateReady ? `Price in ${selectedMarket.currency}` : `USD reference price · ${selectedMarket.currency} rate pending`}
             </span>
           </div>
 

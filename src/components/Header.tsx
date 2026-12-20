@@ -9,7 +9,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext';
-import { GLOBAL_MARKETS } from '../data/globalMarkets';
+import { DEFAULT_STOREFRONT_MARKET, GLOBAL_MARKETS } from '../data/globalMarkets';
 
 export function Header() {
   const {
@@ -196,12 +196,12 @@ export function Header() {
                 <div className="px-2.5 py-2 border-b border-[#1E293B] mb-1.5">
                   <p className="text-xs font-semibold text-white">Select Shopping Market</p>
                   <p className="text-[11px] text-[#94A3B8] mt-0.5 leading-snug">
-                    Prices are displayed in your selected country currency. USD is the catalogue reference currency.
+                    Prices start in USD. Select a country to see prices in its local currency.
                   </p>
                 </div>
                 <input aria-label="Search countries" value={countrySearch} onChange={e=>setCountrySearch(e.target.value)} placeholder="Search country or currency..." className="w-full my-2 rounded-lg bg-[#0B0F17] border border-[#334155] px-3 py-2 text-sm text-white" />
                 <div className="space-y-1">
-                  {GLOBAL_MARKETS.filter(m => (m.name+" "+m.currency+" "+m.code).toLowerCase().includes(countrySearch.toLowerCase())).map((market) => {
+                  {[DEFAULT_STOREFRONT_MARKET, ...GLOBAL_MARKETS].filter(m => (m.name+" "+m.currency+" "+m.code).toLowerCase().includes(countrySearch.toLowerCase())).map((market) => {
                     const active = market.code === selectedMarket.code;
                     return (
                       <button

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Globe, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext';
 import { CATALOGUE_CATEGORIES, NOVERA_MARKETS } from '../data/catalogue';
+import { DEFAULT_STOREFRONT_MARKET } from '../data/globalMarkets';
 
 export function Footer() {
   const {
@@ -181,7 +182,7 @@ export function Footer() {
                   onChange={(event) => setSelectedCountryCode(event.target.value)}
                   className="w-full rounded-lg border border-[#334155] bg-[#0B0F17] px-3 py-2.5 text-xs text-white focus:border-[#087F5B] focus:outline-none"
                 >
-                  {NOVERA_MARKETS.map((market) => (
+                  {[DEFAULT_STOREFRONT_MARKET, ...NOVERA_MARKETS].map((market) => (
                     <option key={market.code} value={market.code}>
                       {market.name} ({market.currency})
                     </option>
@@ -199,7 +200,7 @@ export function Footer() {
               © {new Date().getFullYear()} Novera Ltd. USD is the underlying catalogue reference currency.
             </span>
           </div>
-          <span>Selected country: {selectedMarket.name} ({selectedMarket.currency}) · Local prices follow your selection; delivery is destination-dependent.</span>
+          <span>Shopping market: {selectedMarket.name} ({selectedMarket.currency}) · Local prices follow your selection; delivery is destination-dependent.</span>
         </div>
       </div>
     </footer>

@@ -114,6 +114,18 @@ export function Header() {
               Categories
             </a>
             <a
+              href="/business"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/business');
+              }}
+              className={`hover:text-white transition-colors whitespace-nowrap ${
+                currentPath === '/business' ? 'text-[#C8F75A] font-semibold underline underline-offset-8' : ''
+              }`}
+            >
+              Business
+            </a>
+            <a
               href="/help"
               onClick={(e) => {
                 e.preventDefault();
@@ -305,6 +317,16 @@ export function Header() {
             className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-white hover:bg-[#0B0F17]"
           >
             Browse 11 Categories
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              navigate('/business');
+              setIsMobileMenuOpen(false);
+            }}
+            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-white hover:bg-[#0B0F17]"
+          >
+            Novera Business
           </button>
           <button
             type="button"

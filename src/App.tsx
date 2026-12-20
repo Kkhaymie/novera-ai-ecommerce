@@ -21,13 +21,21 @@ import {
   OrdersPage,
 } from './pages/CommercePages';
 import { InfoPolicyPage } from './pages/InfoPolicyPages';
+import { BusinessOnboardingPage } from './pages/BusinessOnboardingPage';
+import { OperationsConsolePage } from './pages/OperationsConsolePage';
+import { AuthPage } from './pages/AuthPage';
 
 function RouterView() {
-  const { currentPath } = useCommerce();
+  const { currentPath, navigate } = useCommerce();
 
   if (currentPath === '/' || currentPath === '') {
     return <HomePage />;
   }
+  if (currentPath === '/auth' || currentPath === '/auth/sign-in' || currentPath === '/auth/sign-up') {
+    return <AuthPage navigate={navigate} />;
+  }
+  if (currentPath === '/business') return <BusinessOnboardingPage navigate={navigate} />;
+  if (currentPath === '/business/operations') return <OperationsConsolePage />;
   if (currentPath === '/shop') {
     return <ShopPage />;
   }

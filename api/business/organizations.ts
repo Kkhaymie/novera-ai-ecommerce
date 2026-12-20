@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { getName as getCountryName } from 'country-list';
-import { authenticatedUser, businessEnabled, getPool, businessInvitationsEnabled, invitedParticipantRole, json, pilotParticipantAllowed, productionPilotRole, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
+import { authenticatedUser, businessEnabled, getPool, businessInvitationsEnabled, invitedParticipantRole, json, pilotParticipantAllowed, productionPilotRole, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
@@ -12,6 +12,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const user = await authenticatedUser(req);
   if (!user) return json(res, 401, { ok: false, error: 'Your Novera session could not be verified. Please sign in again.' });
+
+  if (req.method === 'GET' && new URL(req.url ?? '/', 'https://novera.invalid').searchParams.get('view') === 'access') {
+    return json(res, 200, { ok: true, reviewer: reviewerAllowed(user.id) });
+  }
 
   const legacyAccess = pilotParticipantAllowed(user.id);
   if (!legacyAccess && !businessInvitationsEnabled()) {

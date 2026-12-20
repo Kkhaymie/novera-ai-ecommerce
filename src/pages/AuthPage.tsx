@@ -15,10 +15,12 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [session, setSession] = useState<{ user: { name: string; email: string; emailVerified?: boolean } } | null>(null);
+  const [session, setSession] = useState<{ user: { name: string; email: string }; session: { token: string } } | null>(null);
+  const [reviewer, setReviewer] = useState<boolean | null>(null);
 
   const refreshSession = async () => {
     const result = await getNeonAuth().getSession();
+    setReviewer(null);
     if (result.data && 'user' in result.data && result.data.user) setSession(result.data as typeof session);
     else setSession(null);
   };
@@ -26,6 +28,21 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
   useEffect(() => {
     if (neonAuth) void refreshSession().catch(() => setError('Sign-in is temporarily unavailable.'));
   }, []);
+
+  const sessionToken = session?.session?.token;
+  useEffect(() => {
+    setReviewer(null);
+    if (!sessionToken) return;
+    const controller = new AbortController();
+    void fetch('/api/business/organizations?view=access', {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+      signal: controller.signal,
+    })
+      .then(async response => response.ok && (await response.json()).reviewer === true)
+      .then(allowed => { if (!controller.signal.aborted) setReviewer(allowed); })
+      .catch(() => { if (!controller.signal.aborted) setReviewer(false); });
+    return () => controller.abort();
+  }, [sessionToken]);
 
   async function verifyEmail(event: React.FormEvent) {
     event.preventDefault();
@@ -91,7 +108,7 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
     setBusy(true); setError(''); setMessage('');
     const result = await getNeonAuth().signOut();
     if (result.error) setError(result.error.message || 'Could not sign out.');
-    else { setSession(null); setMessage('You have been signed out.'); }
+    else { setSession(null); setReviewer(null); setMessage('You have been signed out.'); }
     setBusy(false);
   };
 
@@ -113,9 +130,11 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
               <CheckCircle2 className="h-10 w-10 text-[#C8F75A]" />
               <h2 className="mt-5 text-2xl font-bold">You're signed in</h2>
               <p className="mt-2 text-sm text-[#CBD5E1]">{session.user.name} · {session.user.email}</p>
-              <p className="mt-4 text-sm text-[#94A3B8]">Next, complete your business organisation profile. Account authentication alone does not grant access to another organisation's records.</p>
-              <button onClick={() => navigate('/business')} className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-5 py-3.5 text-sm font-bold">Continue to business workspace <ArrowRight className="h-4 w-4" /></button>
-              <a href="/business/operations#verification" className="mt-3 text-center text-sm text-[#C8F75A] underline">Open reviewer workspace</a>
+              {reviewer === null
+                ? <p role="status" className="mt-4 text-sm text-slate-300">Checking workspace access…</p>
+                : reviewer
+                  ? <a href="/business/operations#verification" className="mt-8 inline-flex justify-center rounded-xl bg-[#087F5B] px-5 py-3.5 text-sm font-bold">Open reviewer workspace</a>
+                  : <button onClick={() => navigate('/business')} className="mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-[#087F5B] px-5 py-3.5 text-sm font-bold">Continue to business workspace <ArrowRight className="h-4 w-4" /></button>}
               <button disabled={busy} onClick={signOut} className="mt-3 rounded-xl border border-[#334155] px-5 py-3 text-sm font-semibold text-[#CBD5E1] disabled:opacity-50">{busy ? 'Signing out…' : 'Sign out'}</button>
             </div>
           ) : verificationEmail ? (

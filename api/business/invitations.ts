@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import {
   authenticatedUser, businessEnabled, businessInvitationsEnabled, getPool, json,
-  productionPilotRole, reviewerAllowed, type VercelRequest, type VercelResponse,
+  reviewerAllowed, type VercelRequest, type VercelResponse,
 } from '../../server/business-db.js';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -22,7 +22,7 @@ export default async function invitations(req: VercelRequest, res: VercelRespons
   const body = req.body ?? {};
   const action = req.method === 'GET' ? 'list' : body.action;
   const reviewer = reviewerAllowed(user.id);
-  if (action === 'accept' ? reviewer || productionPilotRole(user.id) !== null : !reviewer) {
+  if (action === 'accept' ? reviewer : !reviewer) {
     return json(res, 403, { ok: false, error: 'This account cannot perform that invitation action.' });
   }
 

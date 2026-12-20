@@ -46,13 +46,17 @@ function pilotAccounts() {
 }
 
 export function businessEnabled() {
+  if (businessInvitationsEnabled()) {
+    return reviewerIds().length > 0 && (process.env.VERCEL_ENV === 'preview'
+      || (process.env.VERCEL_ENV === 'production' && process.env.NOVERA_BUSINESS_ENABLED === 'true'));
+  }
   return process.env.VERCEL_ENV === 'preview'
     || (process.env.VERCEL_ENV === 'production' && process.env.NOVERA_BUSINESS_ENABLED === 'true'
       && pilotAccounts() !== null);
 }
 
 export function productionPilotRole(subject: string): PilotRole | null {
-  if (process.env.VERCEL_ENV !== 'production') return null;
+  if (process.env.VERCEL_ENV !== 'production' || businessInvitationsEnabled()) return null;
   const accounts = pilotAccounts();
   if (accounts?.buyer === subject) return 'buyer';
   if (accounts?.supplier === subject) return 'supplier';
@@ -66,7 +70,7 @@ export function pilotParticipantAllowed(subject: string, role?: PilotRole) {
 }
 
 export async function invitedParticipantRole(client: PoolClient, subject: string): Promise<PilotRole | null> {
-  if (!businessInvitationsEnabled() || productionPilotRole(subject) || reviewerAllowed(subject)) return null;
+  if (!businessInvitationsEnabled() || reviewerAllowed(subject)) return null;
   const result = await client.query<{ business_role: PilotRole }>(
     'select business_role from public.business_onboarding_invitations where accepted_by = $1 and revoked_at is null',
     [subject],
@@ -99,9 +103,13 @@ export function getPool() {
   return pool;
 }
 
-export function reviewerAllowed(subject: string) {
+function reviewerIds() {
   const ids = process.env.VERCEL_ENV === 'production'
     ? process.env.NOVERA_REVIEWER_IDS
     : process.env.NOVERA_PREVIEW_REVIEWER_IDS;
-  return (ids || '').split(',').map(id => id.trim()).includes(subject);
+  return (ids ?? '').split(',').map(id => id.trim()).filter(Boolean);
+}
+
+export function reviewerAllowed(subject: string) {
+  return reviewerIds().includes(subject);
 }

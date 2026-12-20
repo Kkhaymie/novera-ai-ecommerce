@@ -248,10 +248,9 @@ export function BusinessOnboardingPage({ navigate }: { navigate: (path: string) 
     <div className="mx-auto max-w-5xl">
       <div className="rounded-3xl border border-white/10 bg-[#101828] p-6 sm:p-10">
         <div className="flex items-center gap-3 text-[#C8F75A]"><Building2 className="h-6 w-6"/><span className="text-xs font-bold uppercase tracking-[.18em]">Novera Business</span></div>
-        <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">Novera Business pilot</h1>
+        <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">Novera Business</h1>
         <div className="mt-3 flex flex-wrap gap-4 text-sm text-[#C8F75A]">
           <a className="underline" href="/auth">Manage sign-in</a>
-          <a className="underline" href="/business/operations#verification">Reviewer workspace</a>
         </div>
         {invitation ? <div className="mt-5 space-y-3">
           <h2 className="text-xl font-bold">Business invitation</h2>

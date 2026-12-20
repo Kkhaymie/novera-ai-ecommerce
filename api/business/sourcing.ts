@@ -6,12 +6,10 @@ const pricePattern = /^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/;
 const validId = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
 
 // Merchant verification and current workspace enrolment are separate checks.
-const enrolledSupplier = `(
-  v.submitted_by = $LEGACY_SUPPLIER or exists (
-    select 1 from public.business_onboarding_invitations enrolled
-    where enrolled.accepted_by = v.submitted_by and enrolled.business_role = 'supplier'
-      and enrolled.revoked_at is null
-  )
+const enrolledSupplier = `exists (
+  select 1 from public.business_onboarding_invitations enrolled
+  where enrolled.accepted_by = v.submitted_by and enrolled.business_role = 'supplier'
+    and enrolled.revoked_at is null
 )`;
 
 export default async function sourcing(req: VercelRequest, res: VercelResponse) {
@@ -78,8 +76,6 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
     }
 
     const invitationAccess = businessInvitationsEnabled();
-    const legacySupplier = process.env.VERCEL_ENV === 'production'
-      ? process.env.NOVERA_PILOT_SUPPLIER_ID?.trim() ?? null : null;
     if (req.method === 'GET' && view === 'operations') {
       const requests = await client.query(
         `select r.id, r.reference, r.buyer_organization_id, r.destination_country, i.product_name, i.quantity
@@ -91,8 +87,8 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
          from public.merchant_verification_cases v
          where v.status = 'verified' and v.organization_snapshot->>'organization_type' in ('supplier', 'both')
            and public.novera_can_review_verification(v.organization_id, v.submitted_by)
-           ${invitationAccess ? 'and ' + enrolledSupplier.replace('$LEGACY_SUPPLIER', '$1') : ''}
-         order by name, v.organization_id limit 100`, invitationAccess ? [legacySupplier] : []);
+           ${invitationAccess ? 'and ' + enrolledSupplier : ''}
+         order by name, v.organization_id limit 100`);
       const invitations = await client.query(
         'select request_id, supplier_organization_id from public.procurement_invitations where invited_by = $1',
         [user.id]);
@@ -168,10 +164,10 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
            and v.organization_snapshot->>'organization_type' in ('supplier', 'both')
            and public.novera_can_review_verification(r.buyer_organization_id, r.created_by)
            and public.novera_can_review_verification(v.organization_id, v.submitted_by)
-           ${invitationAccess ? 'and ' + enrolledSupplier.replace('$LEGACY_SUPPLIER', '$4') : ''}
+           ${invitationAccess ? 'and ' + enrolledSupplier : ''}
          on conflict (request_id, supplier_organization_id) do nothing
          returning id, request_id, supplier_organization_id`,
-        invitationAccess ? [body.requestId, body.supplierId, user.id, legacySupplier] : [body.requestId, body.supplierId, user.id]);
+        [body.requestId, body.supplierId, user.id]);
 
       const invitation = result.rows[0];
       if (!invitation) {

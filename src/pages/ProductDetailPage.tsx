@@ -29,6 +29,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     isInWishlist,
     openAIWithPrompt,
     selectedMarket,
+    formatProductPrice,
   } = useCommerce();
 
   const [quantity, setQuantity] = useState(1);
@@ -124,25 +125,12 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
           <div className="p-4 rounded-xl bg-[#0B0F17] border border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div className="text-2xl sm:text-3xl font-bold font-mono-tabular text-white">
-                {formatCurrencyAmount(product.price, 'NGN')}
+                {formatProductPrice(product.price)}
               </div>
               <p className="text-xs text-[#94A3B8] mt-1">
-                Price shown in NGN (₦) · Colour: <span className="text-white font-medium">{product.colour}</span>
+                Price shown in {selectedMarket.currency} · Colour: <span className="text-white font-medium">{product.colour}</span>
               </p>
-              {selectedMarket.currency !== 'NGN' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    openAIWithPrompt(
-                      `Convert the price of ${product.name} (${product.price_ngn}) into ${selectedMarket.name} (${selectedMarket.currency}).`
-                    )
-                  }
-                  className="mt-1.5 text-xs font-semibold text-[#C8F75A] hover:underline inline-flex items-center gap-1"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  <span>Convert to {selectedMarket.currency} with Novera AI</span>
-                </button>
-              )}
+
             </div>
 
             {normalizedAvailability && (
@@ -213,7 +201,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               type="button"
               onClick={() =>
                 openAIWithPrompt(
-                  `Tell me about ${product.name} (Product ID: ${product.product_id}, priced at ${product.price_ngn}). Can you confirm its details or convert its price?`
+                  `Tell me about ${product.name} (Product ID: ${product.product_id}, priced at ${formatProductPrice(product.price)} in ${selectedMarket.currency}). Can you confirm its details or convert its price?`
                 )
               }
               className="w-full py-3 px-4 rounded-xl bg-[#0B0F17] hover:bg-[#1E293B] border border-[#1E293B] text-[#C8F75A] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
@@ -255,6 +243,9 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                     <dt className="text-[#94A3B8]">Category</dt>
                     <dd className="text-white">{product.category}</dd>
                   </div>
+                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Item weight</dt><dd className="text-white">{product.item_weight_kg ? product.item_weight_kg + " kg" : "Not yet supplied by seller"}</dd></div>
+                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Item dimensions (L × W × H)</dt><dd className="text-white">{product.item_length_cm && product.item_width_cm && product.item_height_cm ? product.item_length_cm + " × " + product.item_width_cm + " × " + product.item_height_cm + " cm" : "Not yet supplied by seller"}</dd></div>
+                  <div className="flex justify-between py-1"><dt className="text-[#94A3B8]">Packed weight / dimensions</dt><dd className="text-amber-300">{product.packed_weight_kg && product.packed_length_cm && product.packed_width_cm && product.packed_height_cm ? "Verified" : "Packed measurements pending seller confirmation"}</dd></div>
                   <div className="flex justify-between py-1">
                     <dt className="text-[#94A3B8]">Colour</dt>
                     <dd className="text-white">{product.colour}</dd>

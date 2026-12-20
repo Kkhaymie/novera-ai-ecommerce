@@ -7,7 +7,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext';
-import { NAVIGATION_CATEGORIES, formatCurrencyAmount } from '../data/catalogue';
+import { NAVIGATION_CATEGORIES } from '../data/catalogue';
 import { ProductCard } from '../components/ProductCard';
 
 const PAGE_SIZE = 24;
@@ -20,13 +20,13 @@ export function ShopPage() {
     activeCategory,
     setActiveCategory,
     selectedMarket,
-    openAIWithPrompt,
+    formatProductPrice,
   } = useCommerce();
 
   const [isFiltersOpen, setIsFiltersOpen] = useState<boolean>(false);
   const [selectedBrand, setSelectedBrand] = useState<string>('All Brands');
   const [selectedAvailability, setSelectedAvailability] = useState<string>('All Availability');
-  const [maxPrice, setMaxPrice] = useState<number>(2000000);
+  const [maxPrice, setMaxPrice] = useState<number>(2000);
   const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc' | 'name-asc' | 'name-desc'>('default');
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
@@ -117,7 +117,7 @@ export function ShopPage() {
     setActiveCategory('All Categories');
     setSelectedBrand('All Brands');
     setSelectedAvailability('All Availability');
-    setMaxPrice(2000000);
+    setMaxPrice(2000);
     setSortBy('default');
     setVisibleCount(PAGE_SIZE);
   };
@@ -139,23 +139,7 @@ export function ShopPage() {
             Showing {visibleProducts.length} of {filteredProducts.length} matching products
           </p>
           <p className="text-xs text-[#CBD5E1]">
-            Market: <strong className="text-white">{selectedMarket.name}</strong> · Prices shown in NGN (₦)
-            {selectedMarket.currency !== 'NGN' && (
-              <>
-                {' · '}
-                <button
-                  type="button"
-                  onClick={() =>
-                    openAIWithPrompt(
-                      `Convert Novera product prices from NGN into ${selectedMarket.name} (${selectedMarket.currency}).`
-                    )
-                  }
-                  className="text-[#C8F75A] hover:underline font-medium"
-                >
-                  Convert to {selectedMarket.currency} via Novera AI
-                </button>
-              </>
-            )}
+            Market: <strong className="text-white">{selectedMarket.name}</strong> · Selected currency: {selectedMarket.currency}
           </p>
         </div>
       </div>
@@ -289,17 +273,17 @@ export function ShopPage() {
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[#94A3B8]">Max Price</span>
                 <span className="font-mono-tabular font-semibold text-[#C8F75A]">
-                  {formatCurrencyAmount(maxPrice, 'NGN')}
+                  {formatProductPrice(maxPrice)}
                 </span>
               </div>
               <input
                 type="range"
-                min={1000}
-                max={2000000}
-                step={5000}
+                min={1}
+                max={2000}
+                step={5}
                 value={maxPrice}
                 onChange={(e) => setMaxPrice(Number(e.target.value))}
-                aria-label="Maximum price in NGN"
+                aria-label={`Maximum product price in USD`}
                 className="w-full accent-[#087F5B] cursor-pointer"
               />
             </div>

@@ -107,6 +107,7 @@ export function CartPage() {
     navigate,
     selectedMarket,
     openAIWithPrompt,
+    formatProductPrice,
   } = useCommerce();
 
   const [demoSubmitted, setDemoSubmitted] = useState(false);
@@ -199,7 +200,7 @@ export function CartPage() {
                       {product.name}
                     </h3>
                     <div className="text-sm font-mono-tabular text-[#CBD5E1] mt-1">
-                      {formatCurrencyAmount(product.price, 'NGN')} each
+                      {formatProductPrice(product.price)} each
                     </div>
                   </div>
                 </div>
@@ -225,7 +226,7 @@ export function CartPage() {
 
                   <div className="text-right min-w-[110px]">
                     <div className="text-sm font-bold font-mono-tabular text-white">
-                      {formatCurrencyAmount(product.price * quantity, 'NGN')}
+                      {formatProductPrice(product.price * quantity)}
                     </div>
                     <button
                       type="button"
@@ -248,31 +249,15 @@ export function CartPage() {
             <div className="space-y-2">
               {currencyEntries.map(([currency, total]) => (
                 <div key={currency} className="flex items-center justify-between text-sm">
-                  <span className="text-[#94A3B8]">Subtotal ({currency})</span>
+                  <span className="text-[#94A3B8]">Subtotal ({selectedMarket.currency})</span>
                   <span className="font-mono-tabular font-bold text-white text-base">
-                    {formatCurrencyAmount(total, currency)}
+                    {formatProductPrice(total)}
                   </span>
                 </div>
               ))}
             </div>
 
-            {selectedMarket.currency !== 'NGN' && (
-              <button
-                type="button"
-                onClick={() => {
-                  const summary = currencyEntries
-                    .map(([curr, amt]) => `${formatCurrencyAmount(amt, curr)}`)
-                    .join(', ');
-                  openAIWithPrompt(
-                    `Convert my cart total of ${summary} into ${selectedMarket.name} (${selectedMarket.currency}).`
-                  );
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#0B0F17] border border-[#1E293B] text-xs font-semibold text-[#C8F75A] flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Ask Novera AI to Convert to {selectedMarket.currency}</span>
-              </button>
-            )}
+            <p className="text-[11px] text-[#94A3B8]">Prices converted to {selectedMarket.currency} using Novera’s latest available USD exchange-rate snapshot.</p>
 
             <div className="p-3.5 rounded-xl bg-[#0B0F17] border border-[#1E293B] flex items-start gap-2.5 text-xs text-[#94A3B8]">
               <Info className="w-4 h-4 text-[#FFB547] shrink-0 mt-0.5" />
@@ -283,10 +268,10 @@ export function CartPage() {
 
             <button
               type="button"
-              onClick={() => setDemoSubmitted(true)}
+              onClick={() => navigate("/checkout")}
               className="w-full py-3 px-5 rounded-xl bg-[#087F5B] hover:bg-[#099268] text-white text-xs font-semibold transition-colors"
             >
-              Demo Checkout Review
+              Proceed to Checkout
             </button>
           </div>
         </div>

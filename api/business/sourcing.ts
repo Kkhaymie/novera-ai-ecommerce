@@ -1,3 +1,4 @@
+import { listingFields, pilotCatalogueEnabled } from '../../server/pilot-catalogue.js';
 import { authenticatedUser, businessEnabled, getPool, invitedParticipantAllowed, businessInvitationsEnabled, json, pilotParticipantAllowed, reviewerAllowed, type VercelRequest, type VercelResponse } from '../../server/business-db.js';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -44,13 +45,16 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
   const updateDelivery = req.method === 'POST' &&
     (body.action === 'acknowledge-purchase-order' || dispatchOrder || receiveOrder);
   const priorQuoteId = body.priorQuoteId ?? null;
+  const catalogueId = body.catalogueId ?? null;
+  const catalogueEnabled = pilotCatalogueEnabled();
   if (req.method === 'POST' && (reviewer
     ? !validId(body.requestId) || !validId(body.supplierId)
     : draftPurchaseOrder ? !validId(body.quoteId)
     : approveOrder || issueOrder || updateDelivery ? !validId(body.orderId)
     : buyerDecision ? !validId(body.quoteId) || !['accepted', 'rejected'].includes(body.decision) || note.length > 1000
     : body.action !== 'quote' || !validId(body.invitationId) ||
-      (priorQuoteId !== null && !validId(priorQuoteId)) || !currencies.has(currency) ||
+      (priorQuoteId !== null && !validId(priorQuoteId)) ||
+      (catalogueId !== null && (!catalogueEnabled || !validId(catalogueId))) || !currencies.has(currency) ||
       !pricePattern.test(delivery) || !pricePattern.test(unitPrice) || Number(unitPrice) <= 0 ||
       !Number.isInteger(leadTime) || leadTime < 0 || leadTime > 3650 || note.length > 1000)) {
     return json(res, 400, { ok: false, error: 'Provide a valid supplier invitation or quotation.' });
@@ -101,6 +105,14 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
         `select pi.id, r.reference, r.category, r.destination_country, r.requirements, i.product_name, i.quantity,
                 o.name as supplier_name, q.id as latest_quote_id, q.status as quote_status, q.buyer_decision_reason,
                 coalesce(history.versions, '[]'::jsonb) as quote_history,
+                ${catalogueEnabled ? `coalesce((
+                  select jsonb_agg(to_jsonb(item) order by item.product_name, item.sku) from (
+                    select ${listingFields} from public.pilot_catalogue_listings
+                    where supplier_id = o.id and stock_quantity >= i.quantity
+                      and withdrawn_at is null and valid_until > now()
+                    order by product_name, sku limit 100
+                  ) item
+                ), '[]'::jsonb) as catalogue_items,` : ''}
                 (r.status in ('submitted', 'sourcing') and pi.status in ('invited', 'viewed')) as accepting_quotes
          from public.procurement_invitations pi
          join public.procurement_requests r on r.id = pi.request_id
@@ -135,8 +147,9 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
 
     if (req.method === 'GET') {
       const quotes = await client.query(
-        `select q.id, r.reference, q.supplier_name_snapshot, q.quote_currency, q.subtotal, q.lead_time_days,
+        `select q.id, r.reference, q.supplier_organization_id, q.supplier_name_snapshot, q.quote_currency, q.subtotal, q.lead_time_days,
                 q.supplier_note, i.quoted_product_name, i.quantity, i.unit_price,
+                ${catalogueEnabled ? 'i.catalogue_snapshot,' : ''}
                 q.status, q.shipping_amount, q.other_fees, q.buyer_decision_at, q.buyer_decision_reason, q.revision_number,
                 case when po.id is not null then jsonb_build_object('id', po.id, 'reference', po.reference, 'created_at', po.created_at, 'snapshot', po.snapshot,
                      'status', po.status, 'approved_at', po.approved_at, 'issued_at', po.issued_at, 'issued_reference', po.issued_reference, 'acknowledged_at', po.acknowledged_at,
@@ -357,6 +370,19 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
       await client.query('rollback');
       return json(res, 409, { ok: false, error: 'Refresh the invitation before quoting. Only a declined quote can be revised.' });
     }
+    let catalogueSnapshot = null;
+    if (catalogueId) {
+      const { rows } = await client.query(
+        `select ${listingFields} from public.pilot_catalogue_listings
+         where id = $1 and supplier_id = $2 and stock_quantity >= $3::numeric
+           and currency = $4 and unit_price = $5 and withdrawn_at is null and valid_until > now()`,
+        [catalogueId, selected.supplier_organization_id, selected.quantity, currency, unitPrice]);
+      catalogueSnapshot = rows[0];
+      if (!catalogueSnapshot) {
+        await client.query('rollback');
+        return json(res, 409, { ok: false, error: 'The approved listing changed or cannot cover this request. Refresh and recheck the listing.' });
+      }
+    }
     const revision = selected.previous_revision + 1;
     const result = await client.query(
       `insert into public.supplier_quotes
@@ -373,8 +399,10 @@ export default async function sourcing(req: VercelRequest, res: VercelResponse) 
 
     const quoteId = result.rows[0].id;
     await client.query(
-      `insert into public.supplier_quote_items (quote_id, request_item_id, quoted_product_name, quantity, unit_price)
-       values ($1, $2, $3, $4, $5)`, [quoteId, selected.item_id, selected.product_name, selected.quantity, unitPrice]);
+      `insert into public.supplier_quote_items (quote_id, request_item_id, quoted_product_name, quantity, unit_price${catalogueSnapshot ? ', catalogue_snapshot' : ''})
+       values ($1, $2, $3, $4, $5${catalogueSnapshot ? ', $6' : ''})`,
+      [quoteId, selected.item_id, catalogueSnapshot?.product_name ?? selected.product_name, selected.quantity,
+        unitPrice, ...(catalogueSnapshot ? [JSON.stringify(catalogueSnapshot)] : [])]);
     await client.query(
       `insert into public.business_audit_events (organization_id, actor_user_id, event_type, entity_type, entity_id, event_data)
        values ($1, $2, 'quote.submitted', 'supplier_quote', $3, $4::jsonb)`,

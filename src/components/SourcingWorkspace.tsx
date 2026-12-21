@@ -93,6 +93,8 @@ export function SourcingOperations() {
 function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [catalogueId, setCatalogueId] = useState('');
+  const listing = item.catalogue_items?.find(candidate => candidate.id === catalogueId);
   const revising = item.quote_status === 'rejected';
   const canQuote = item.accepting_quotes && (!item.quote_status || revising);
 
@@ -103,8 +105,9 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
     setError('');
     try {
       await requestSourcing('supplier', {
-        action: 'quote', invitationId: item.id, priorQuoteId: item.latest_quote_id, currency: String(fields.get('currency')),
-        unitPrice: String(fields.get('price')), delivery: String(fields.get('delivery')),
+        action: 'quote', invitationId: item.id, priorQuoteId: item.latest_quote_id, catalogueId: listing?.id,
+        currency: listing?.currency ?? String(fields.get('currency')),
+        unitPrice: listing?.unit_price ?? String(fields.get('price')), delivery: String(fields.get('delivery')),
         leadTime: Number(fields.get('days')), note: String(fields.get('note')),
       });
       onQuote();
@@ -138,6 +141,15 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
     </details>}
     {canQuote && <form onSubmit={submit} className="mt-4 grid gap-4 sm:grid-cols-3">
         {revising && <h4 className="font-semibold sm:col-span-3">Revise declined quote</h4>}
+        {!!item.catalogue_items?.length && <label className="text-sm sm:col-span-3">Approved catalogue listing
+          <select value={catalogueId} onChange={event => setCatalogueId(event.target.value)} className={inputClass}>
+            <option value="">Enter a custom quote</option>
+            {item.catalogue_items.map(candidate => <option key={candidate.id} value={candidate.id}>
+              {candidate.sku} · {candidate.product_name} · {candidate.currency} {candidate.unit_price}
+            </option>)}
+          </select>
+        </label>}
+        {listing ? <p className="text-sm sm:col-span-2">Approved unit price: {formatMoney(listing.currency, listing.unit_price)} ({listing.currency})</p> : <>
         <label className="text-sm">Currency
           <select required name="currency" defaultValue={item.quote_history[0]?.quote_currency ?? ''} className={inputClass}>
             <option value="">Choose currency</option>
@@ -145,6 +157,7 @@ function QuoteForm({ item, onQuote }: { item: SupplierInvitation; onQuote: () =>
           </select>
         </label>
         <label className="text-sm">Unit price<input required name="price" inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={9} className={inputClass} /></label>
+        </>}
         <label className="text-sm">Delivery lead time (days)<input required name="days" type="number" min="0" max="3650" step="1" className={inputClass} /></label>
         <label className="text-sm">Delivery charge
           <input required name="delivery" inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={9} className={inputClass} />
@@ -359,6 +372,11 @@ function BuyerQuoteCard({ quote, onDecided }: { quote: BuyerQuote; onDecided: (d
   return <article className={cardClass}>
     <h4 className="font-semibold">{quote.supplier_name_snapshot || 'Supplier'} · {quote.quoted_product_name}</h4>
     <p className="mt-1 break-all text-xs text-[#94A3B8]">{quote.reference} · Quote version {quote.revision_number}</p>
+    {quote.catalogue_snapshot && <details className="text-sm">
+      <summary>Approved listing · {quote.catalogue_snapshot.sku}</summary>
+      <p className="whitespace-pre-wrap break-words">{quote.catalogue_snapshot.specifications}</p>
+      <p className="whitespace-pre-wrap break-words">{quote.catalogue_snapshot.delivery_terms}</p>
+    </details>}
     <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
       <div><dt className="text-[#94A3B8]">Product subtotal</dt><dd>{money(quote.subtotal)} · {money(quote.unit_price)} × {Number(quote.quantity).toLocaleString()}</dd></div>
       <div><dt className="text-[#94A3B8]">Delivery charge</dt><dd>{legacyDelivery ? 'See supplier note' : money(quote.shipping_amount!)}</dd></div>
@@ -396,6 +414,54 @@ function BuyerQuoteCard({ quote, onDecided }: { quote: BuyerQuote; onDecided: (d
   </article>;
 }
 
+function QuoteComparisons({ quotes }: { quotes: BuyerQuote[] }) {
+  const requests = new Map<string, Map<string, BuyerQuote>>();
+  for (const quote of quotes) {
+    const suppliers = requests.get(quote.reference) ?? new Map<string, BuyerQuote>();
+    const previous = suppliers.get(quote.supplier_organization_id);
+    if (!previous || quote.revision_number > previous.revision_number) {
+      suppliers.set(quote.supplier_organization_id, quote);
+    }
+    requests.set(quote.reference, suppliers);
+  }
+
+  return [...requests].filter(([, suppliers]) => suppliers.size > 1).map(([reference, suppliers]) => (
+    <section key={reference} className={cardClass + ' space-y-3'}>
+      <h4 className="font-semibold">Compare supplier quotes</h4>
+      <p className="break-all text-xs text-[#94A3B8]">{reference}</p>
+      <p className="text-sm text-[#CBD5E1]">Latest version from each supplier. Compare currency and delivery terms before deciding.</p>
+      <div className="overflow-x-auto" tabIndex={0} aria-label={`Quotes for ${reference}`}>
+        <table className="w-full text-left text-sm">
+          <caption className="sr-only">Supplier quotations for {reference}</caption>
+          <thead><tr className="border-b border-[#334155]">
+            {['Supplier', 'Product', 'Currency', 'Unit price', 'Quantity', 'Delivery', 'Quoted total', 'Lead time', 'Status'].map(label =>
+              <th key={label} scope="col" className="p-2">{label}</th>)}
+          </tr></thead>
+          <tbody>{[...suppliers.values()].map(quote => <tr key={quote.id} className="border-b border-[#334155]">
+            <th scope="row" className="p-2">{quote.supplier_name_snapshot ?? 'Supplier'} <span className="whitespace-nowrap text-xs">v{quote.revision_number}</span></th>
+            <td className="p-2">{quote.quoted_product_name}
+              {quote.catalogue_snapshot && <details className="mt-1 text-xs">
+                <summary>Approved listing · {quote.catalogue_snapshot.sku}</summary>
+                <p className="break-words">{quote.catalogue_snapshot.specifications}</p>
+                <p className="break-words">{quote.catalogue_snapshot.delivery_terms}</p>
+                <p>Stock at quote: {quote.catalogue_snapshot.stock_quantity}</p>
+                <p>Confirmed {new Date(quote.catalogue_snapshot.confirmed_at).toLocaleDateString()}</p>
+              </details>}
+            </td>
+            <td className="p-2">{quote.quote_currency}</td>
+            <td className="p-2">{formatMoney(quote.quote_currency, quote.unit_price)}</td>
+            <td className="p-2">{Number(quote.quantity).toLocaleString()}</td>
+            <td className="p-2">{quote.shipping_amount === null ? 'See supplier note' : formatMoney(quote.quote_currency, quote.shipping_amount)}</td>
+            <td className="p-2">{quote.quoted_total === null ? 'Awaiting delivery cost' : formatMoney(quote.quote_currency, quote.quoted_total)}</td>
+            <td className="p-2">{quote.lead_time_days === null ? 'Unspecified' : `${quote.lead_time_days} days`}</td>
+            <td className="p-2 capitalize">{quote.status.replaceAll('_', ' ')}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </section>
+  ));
+}
+
 export function BuyerQuotes() {
   const { data, loading, error, refresh } = useSourcing<{ quotes: BuyerQuote[] }>('buyer');
   const [notice, setNotice] = useState('');
@@ -408,9 +474,12 @@ export function BuyerQuotes() {
     {loading ? <p className="text-sm text-[#94A3B8]">Loading quotes…</p>
       : error ? <p role="alert" className="text-sm text-rose-200">{error}</p>
       : !data?.quotes.length ? <p className="text-sm text-[#94A3B8]">No supplier quotes received yet.</p>
-      : data.quotes.map(quote => <BuyerQuoteCard key={quote.id} quote={quote} onDecided={decision => {
+      : <>
+      <QuoteComparisons quotes={data.quotes} />
+      {data.quotes.map(quote => <BuyerQuoteCard key={quote.id} quote={quote} onDecided={decision => {
           setNotice(decision === 'accepted' ? 'Quote accepted.' : 'Quote declined.');
           refresh();
         }} />)}
+      </>}
   </section>;
 }

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext';
 import { NAVIGATION_CATEGORIES } from '../data/catalogue';
+import { PilotCatalogueShop } from '../components/PilotCatalogue';
 import { ProductCard } from '../components/ProductCard';
 
 const PAGE_SIZE = 24;
@@ -143,6 +144,8 @@ export function ShopPage() {
           </p>
         </div>
       </div>
+
+      <PilotCatalogueShop search={searchQuery} />
 
       {/* Prominent Search, Sort & Collapsible Filter Control */}
       <div className="bg-[#101828] border border-[#1E293B] rounded-2xl p-5 space-y-4">

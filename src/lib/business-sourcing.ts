@@ -1,3 +1,4 @@
+import type { PilotListing } from './pilot-catalogue';
 import { getNeonBearerToken } from './neon-auth';
 
 export type SourcingRequest = {
@@ -13,7 +14,7 @@ export type SupplierQuoteVersion = {
 export type SupplierInvitation = {
   id: string; reference: string; category: string; destination_country: string; requirements: string;
   product_name: string; quantity: string; supplier_name: string; latest_quote_id: string | null; quote_status: string | null;
-  buyer_decision_reason: string | null; accepting_quotes: boolean; quote_history: SupplierQuoteVersion[];
+  buyer_decision_reason: string | null; accepting_quotes: boolean; catalogue_items?: PilotListing[]; quote_history: SupplierQuoteVersion[];
 };
 export type PurchaseOrderSnapshot = {
   buyer_name: string; buyer_legal_name: string | null; supplier_name: string | null;
@@ -39,7 +40,7 @@ export type IssuedPurchaseOrder = PurchaseOrderDelivery & {
 };
 
 export type BuyerQuote = {
-  id: string; reference: string; supplier_name_snapshot: string | null; quote_currency: string; subtotal: string;
+  id: string; reference: string; supplier_organization_id: string; catalogue_snapshot?: PilotListing | null; supplier_name_snapshot: string | null; quote_currency: string; subtotal: string;
   lead_time_days: number; supplier_note: string | null; quoted_product_name: string; quantity: string; unit_price: string;
   status: string; revision_number: number; shipping_amount: string | null; other_fees: string | null; quoted_total: string | null;
   buyer_decision_at: string | null; buyer_decision_reason: string | null; rfq_has_accepted_quote: boolean;
@@ -50,7 +51,7 @@ export type PurchaseOrderDeliveryAction =
 
 type Action =
   | { action: 'invite'; requestId: string; supplierId: string }
-  | { action: 'quote'; invitationId: string; priorQuoteId: string | null; currency: string; unitPrice: string; delivery: string; leadTime: number; note: string }
+  | { action: 'quote'; invitationId: string; priorQuoteId: string | null; catalogueId?: string; currency: string; unitPrice: string; delivery: string; leadTime: number; note: string }
   | { action: 'decide'; quoteId: string; decision: 'accepted' | 'rejected'; note: string; acknowledgesUnitemisedDelivery: boolean }
   | { action: 'draft-purchase-order'; quoteId: string }
   | { action: 'approve-purchase-order' | 'issue-purchase-order' | PurchaseOrderDeliveryAction; orderId: string };

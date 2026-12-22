@@ -15,7 +15,7 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [session, setSession] = useState<{ user: { name: string; email: string }; session: { token: string } } | null>(null);
+  const [session, setSession] = useState<{ user: { name: string; email: string; emailVerified?: boolean }; session: { token: string } } | null>(null);
   const [reviewer, setReviewer] = useState<boolean | null>(null);
 
   const refreshSession = async () => {
@@ -125,11 +125,21 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
         </section>
         <section className="border-t border-white/10 bg-[#0D1523] p-6 sm:p-10 lg:border-l lg:border-t-0">
           {!neonAuth ? <p role="status" className="text-slate-300">Business sign-in is unavailable on this deployment.</p>
-          : session ? (
+          : session && !verificationEmail ? (
             <div className="flex h-full flex-col justify-center">
               <CheckCircle2 className="h-10 w-10 text-[#C8F75A]" />
               <h2 className="mt-5 text-2xl font-bold">You're signed in</h2>
               <p className="mt-2 text-sm text-[#CBD5E1]">{session.user.name} · {session.user.email}</p>
+              {message && <p role="status" className="mt-3 text-sm text-[#C8F75A]">{message}</p>}
+              {session.user.emailVerified === false && (
+                <button type="button" className="mt-4 self-start text-sm text-[#C8F75A] underline"
+                  onClick={() => {
+                    setError('');
+                    setMessage('');
+                    setVerificationCode('');
+                    setVerificationEmail(session.user.email);
+                  }}>Verify email address</button>
+              )}
               {reviewer === null
                 ? <p role="status" className="mt-4 text-sm text-slate-300">Checking workspace access…</p>
                 : reviewer
@@ -150,7 +160,7 @@ export function AuthPage({ navigate }: { navigate: (path: string) => void }) {
               {message && <p role="status" className="text-sm text-[#C8F75A]">{message}</p>}
               <button type="submit" disabled={busy} className="rounded-xl bg-[#087F5B] px-5 py-3 font-semibold disabled:opacity-60">Verify email</button>
               <div className="flex gap-4 text-sm text-[#C8F75A]">
-                <button type="button" disabled={busy} onClick={resendCode} className="underline">Request a new code</button>
+                <button type="button" disabled={busy} onClick={resendCode} className="underline">Send verification code</button>
                 <button type="button" disabled={busy} onClick={() => {
                   setVerificationEmail(''); setVerificationCode(''); setError(''); setMessage(''); setMode('sign-in');
                 }} className="underline">Back to sign-in</button>
